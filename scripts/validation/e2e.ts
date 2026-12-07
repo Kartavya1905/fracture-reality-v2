@@ -294,6 +294,15 @@ type Em = { key: string; type: string | null; dist: number; gain: number; est: n
 type Au = { state: string; muted: boolean; scene: string; settings: Record<string, number | boolean>; buses: Record<string, number>; master: number; buffers: number; nodes: number; voices: number; counts: Record<string, number>; emitters: Em[] };
 const au = (page: Page) => page.evaluate(() => (window as unknown as { __fracture: { audio(): Au } }).__fracture.audio());
 const fx = <T>(page: Page, name: string) => page.evaluate((n) => (window as unknown as { __fracture: Record<string, () => unknown> }).__fracture[n]!() as T, name);
+/** Polls the audio state for up to 2 s: AudioContext.resume() is async and slow under CPU load. */
+const auState = async (page: Page, want: string) => {
+  for (let i = 0; i < 20; i++) {
+    const st = (await au(page)).state;
+    if (st === want) return st;
+    await page.waitForTimeout(100);
+  }
+  return (await au(page)).state;
+};
 const cnt = async (page: Page, k: string) => (await au(page)).counts[k] ?? 0;
 const islands = (a: Au) => a.emitters.filter((e) => e.key.startsWith('i:'));
 
@@ -452,8 +461,7 @@ async function audioScenario(browser: Browser, daily: GeneratedPuzzle) {
   a = await au(page);
   check('mute silences and suspends audio', a.muted && a.state === 'suspended' && a.master === 0, `${a.state} master ${a.master}`);
   await page.click('#mute-btn');
-  await page.waitForTimeout(300);
-  check('unmute resumes', (await au(page)).state === 'running');
+  check('unmute resumes', (await auState(page, 'running')) === 'running');
   await page.click('#settings-btn');
   await page.locator('#vol-env').fill('0');
   await page.locator('#vol-master').fill('55');
@@ -478,8 +486,7 @@ async function audioScenario(browser: Browser, daily: GeneratedPuzzle) {
   await page.waitForTimeout(400);
   check('hidden tab suspends audio', (await au(page)).state === 'suspended');
   await setVis('visible');
-  await page.waitForTimeout(400);
-  check('returning resumes audio', (await au(page)).state === 'running');
+  check('returning resumes audio', (await auState(page, 'running')) === 'running');
   const n0 = await au(page);
   for (let i = 0; i < 3; i++) {
     await page.click('#home-btn');
