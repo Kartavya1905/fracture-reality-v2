@@ -10,8 +10,10 @@
  * 4. Scoring: objectives, total production and prosperity (the architect score).
  */
 import { FLOOD_LIMIT, HEAT_VULNERABLE, ISLANDS, SIDE_VEC, opposite, rotatedPorts } from './islands';
+import { COOLED, effectiveLaw, isMulti, realityCount, realityOf } from './realities';
 import type {
   BoardState,
+  DiscoveryId,
   Flow,
   IslandStatus,
   IslandType,
@@ -29,8 +31,8 @@ export const BRIDGE_RANGE = 4;
 /** Hard cap on any single flow, a guard against runaway values. */
 const MAX_FLOW = 12;
 
-type Ctx = { puzzle: PuzzleDef; slotAt: Map<string, number>; byId: Map<number, Slot> };
-const key = (x: number, z: number, level: number) => `${x},${z},${level}`;
+type Ctx = { puzzle: PuzzleDef; slotAt: Map<string, number>; byId: Map<number, Slot>; rifts: Map<string, { slot: number; side: Side }> };
+const key = (x: number, z: number, level: number, r = 0) => `${x},${z},${level},${r}`;
 const ctxCache = new WeakMap<PuzzleDef, Ctx>();
 function getCtx(puzzle: PuzzleDef): Ctx {
   let c = ctxCache.get(puzzle);
@@ -38,10 +40,16 @@ function getCtx(puzzle: PuzzleDef): Ctx {
     const slotAt = new Map<string, number>();
     const byId = new Map<number, Slot>();
     for (const s of puzzle.slots) {
-      slotAt.set(key(s.x, s.z, s.level), s.id);
+      slotAt.set(key(s.x, s.z, s.level, realityOf(s)), s.id);
       byId.set(s.id, s);
     }
-    c = { puzzle, slotAt, byId };
+    // Rifts work both ways: each end's side leads to the other end's side.
+    const rifts = new Map<string, { slot: number; side: Side }>();
+    for (const r of puzzle.rifts ?? []) {
+      rifts.set(`${r.a}:${r.sa}`, { slot: r.b, side: r.sb });
+      rifts.set(`${r.b}:${r.sb}`, { slot: r.a, side: r.sa });
+    }
+    c = { puzzle, slotAt, byId, rifts };
     ctxCache.set(puzzle, c);
   }
   return c;
@@ -71,14 +79,18 @@ export function crumbledSlots(puzzle: PuzzleDef, moves: number): Set<number> {
   return new Set((puzzle.events ?? []).filter((e) => e.move <= moves).map((e) => e.slot));
 }
 
-/** Waterfall output adjusted by the world's condition. */
-function envAmount(puzzle: PuzzleDef, type: IslandType, base: number): number {
+type Law = ReturnType<typeof effectiveLaw>;
+/** Source output adjusted by the world's condition and the reality's law. */
+function envAmount(puzzle: PuzzleDef, law: Law, type: IslandType, base: number): number {
+  if (type === 'volcano') return law.cooled ? Math.min(base, COOLED.volcanoHeat) : base;
   if (type !== 'waterfall') return base;
-  if (puzzle.env === 'drought') return Math.max(1, base - 1);
-  if (puzzle.env === 'monsoon') return base + 1;
-  return base;
+  if (law.frozenSprings) return 0;
+  const delta = (puzzle.env === 'drought' ? -1 : puzzle.env === 'monsoon' ? 1 : 0) + law.waterfall;
+  return delta < 0 ? Math.max(1, base + delta) : base + delta;
 }
-const hazardous = (p: PuzzleDef) => p.hazards || p.env === 'heatwave';
+const hazardous = (p: PuzzleDef, law: Law) => !law.cooled && (p.hazards || p.env === 'heatwave' || law.hazards);
+/** Hazards the reality would have without the player's thermal inversion (for the Obsidian Garden). */
+const hazardousUncooled = (p: PuzzleDef, law: Law) => p.hazards || p.env === 'heatwave' || law.baseHazards;
 
 type Edge = { from: number; out: number; to: number; inp: number; res: Resource; side: Link['fromSide']; kind: Link['kind'] };
 
@@ -89,10 +101,20 @@ export function simulate(puzzle: PuzzleDef, state: BoardState, moves = 0, par = 
   const lost = state.slot.map((s) => s < 0);
   const ports: PortDef[][] = puzzle.islands.map((isl, i) => (lost[i] ? [] : rotatedPorts(isl.type, state.rot[i] ?? 0)));
   const slotOf = (i: number) => ctx.byId.get(state.slot[i] ?? -1);
-  const at = (x: number, z: number, level: number) => {
-    const sid = ctx.slotAt.get(key(x, z, level));
+  const laws = Array.from({ length: realityCount(puzzle) }, (_, r) => effectiveLaw(puzzle, state, r));
+  const lawOfSlot = (s: Slot) => laws[realityOf(s)] ?? laws[0]!;
+  const at = (x: number, z: number, level: number, r = 0) => {
+    const sid = ctx.slotAt.get(key(x, z, level, r));
     return sid === undefined ? undefined : occ.get(sid);
   };
+  /** What lies across `side` of slot s: a rift leads to its other end, otherwise the neighbour on the same level. */
+  const across = (s: Slot, side: Side): { j: number | undefined; enter: Side; rift: boolean } => {
+    const rift = ctx.rifts.get(`${s.id}:${side}`);
+    if (rift) return { j: occ.get(rift.slot), enter: rift.side, rift: true };
+    const [dx, dz] = SIDE_VEC[side];
+    return { j: at(s.x + dx, s.z + dz, s.level, realityOf(s)), enter: opposite(side), rift: false };
+  };
+  const wouldScorch = new Array<boolean>(n).fill(false);
   /** First input on island j accepting res (optionally only on one side). */
   const inputOf = (j: number, res: Resource, side?: Side): number => {
     const ps = ports[j] ?? [];
@@ -112,27 +134,32 @@ export function simulate(puzzle: PuzzleDef, state: BoardState, moves = 0, par = 
     const s = slotOf(i);
     if (!s) continue;
     const type = puzzle.islands[i]!.type;
+    const law = lawOfSlot(s);
+    const r = realityOf(s);
     (ports[i] ?? []).forEach((p, k) => {
       if (p.dir !== 'out' || p.res === 'crystal') return;
       const res = p.res as Resource;
       if (p.side === 'D') {
-        const j = at(s.x, s.z, s.level - 1);
+        // Pours follow the reality's gravity: down a level, or up one when gravity is reversed.
+        const j = at(s.x, s.z, s.level - law.gravity, r);
         const m = j === undefined ? -1 : inputOf(j, res);
         if (j !== undefined && m >= 0) edges.push({ from: i, out: k, to: j, inp: m, res, side: 'D', kind: 'cascade' });
         return;
       }
-      const [dx, dz] = SIDE_VEC[p.side];
-      let j = at(s.x + dx, s.z + dz, s.level);
-      let kind: Link['kind'] = 'adjacent';
-      if (j === undefined && res === 'water') {
-        j = at(s.x + dx, s.z + dz, s.level - 1);
+      const nb = across(s, p.side);
+      let j = nb.j;
+      let kind: Link['kind'] = nb.rift ? 'rift' : 'adjacent';
+      if (j === undefined && res === 'water' && !nb.rift) {
+        const [dx, dz] = SIDE_VEC[p.side];
+        j = at(s.x + dx, s.z + dz, s.level - law.gravity, r);
         kind = 'cascade';
       }
       if (j === undefined) return;
-      const m = inputOf(j, res, opposite(p.side));
+      const m = inputOf(j, res, nb.enter);
       if (m >= 0) edges.push({ from: i, out: k, to: j, inp: m, res, side: p.side, kind });
-      else if (type === 'volcano' && kind === 'adjacent' && hazardous(puzzle) && HEAT_VULNERABLE.includes(puzzle.islands[j]!.type)) {
-        scorched[j] = true;
+      else if (type === 'volcano' && kind === 'adjacent' && HEAT_VULNERABLE.includes(puzzle.islands[j]!.type)) {
+        if (hazardous(puzzle, law)) scorched[j] = true;
+        else if (law.cooled && hazardousUncooled(puzzle, law)) wouldScorch[j] = true;
       }
     });
     if (type === 'crystal') {
@@ -140,12 +167,15 @@ export function simulate(puzzle: PuzzleDef, state: BoardState, moves = 0, par = 
       const relay = (ports[i] ?? []).findIndex((p) => p.res === 'relay');
       const bp = ports[i]?.[beam];
       if (bp && bp.side !== 'D' && relay >= 0) {
-        // The beam carries whatever feeds the relay terminal; resolve that resource now.
+        // The beam carries whatever feeds the relay terminal; resolve that resource now. A quantum link
+        // re-aims it at any island in any reality; otherwise it runs straight to the first island in line.
         const feeder = edgesInto(i, relay);
-        const j = bridgeTarget(ctx, occ, s, bp.side);
+        const linked = state.ql?.[i];
+        const quantum = linked !== undefined && !lost[linked] && linked !== i;
+        const j = quantum ? linked : bridgeTarget(ctx, occ, s, bp.side, law.beamRange);
         if (feeder && j !== undefined) {
           const m = inputOf(j, feeder.res);
-          if (m >= 0) edges.push({ from: i, out: beam, to: j, inp: m, res: feeder.res, side: bp.side, kind: 'bridge' });
+          if (m >= 0) edges.push({ from: i, out: beam, to: j, inp: m, res: feeder.res, side: bp.side, kind: quantum ? 'quantum' : 'bridge' });
         }
       }
     }
@@ -155,10 +185,10 @@ export function simulate(puzzle: PuzzleDef, state: BoardState, moves = 0, par = 
     const s = slotOf(j);
     const p = ports[j]?.[inp];
     if (!s || !p || p.side === 'D') return null;
-    const [dx, dz] = SIDE_VEC[p.side];
-    const f = at(s.x + dx, s.z + dz, s.level);
+    const nb = across(s, p.side);
+    const f = nb.j;
     if (f === undefined) return null;
-    const out = (ports[f] ?? []).find((q) => q.dir === 'out' && q.side === opposite(p.side as Side) && q.res !== 'crystal');
+    const out = (ports[f] ?? []).find((q) => q.dir === 'out' && q.side === nb.enter && q.res !== 'crystal');
     return out ? { res: out.res as Resource } : null;
   }
 
@@ -199,21 +229,24 @@ export function simulate(puzzle: PuzzleDef, state: BoardState, moves = 0, par = 
     const def = ISLANDS[isl.type];
     const ps = ports[i] ?? [];
     if (lost[i]) continue;
+    const law = lawOfSlot(slotOf(i)!);
     const water = ps.reduce((a, p, k) => a + (p.dir === 'in' && p.res === 'water' ? inAmt[i]![k]! : 0), 0);
     const limit = FLOOD_LIMIT[isl.type];
     if (limit !== undefined && water > limit) flooded[i] = true;
-    const needsMet = ps.every((p, k) => p.dir !== 'in' || p.optional || inAmt[i]![k]! >= (p.amount ?? 1));
+    // Quantum law: crystals beam without electricity.
+    const free = (p: PortDef) => law.freeBeams && isl.type === 'crystal' && p.res === 'electricity';
+    const needsMet = ps.every((p, k) => p.dir !== 'in' || p.optional || free(p) || inAmt[i]![k]! >= (p.amount ?? 1));
     active[i] = !scorched[i] && !flooded[i] && (def.source || needsMet);
 
     // Emit.
     ps.forEach((p, k) => {
       if (p.dir !== 'out') return;
       let v: number;
-      if (def.source) v = envAmount(puzzle, isl.type, p.amount ?? 0);
+      if (def.source) v = envAmount(puzzle, law, isl.type, p.amount ?? 0);
       else if (isl.type === 'watermill' && p.res === 'water') v = scorched[i] ? 0 : water; // the channel passes everything
       else if (!active[i]) v = 0;
       else if (p.amount === 0) v = Math.max(0, water - consumed(ps, 'water')); // pass-through minus what it drinks
-      else if (isl.type === 'watermill' && p.res === 'electricity') v = Math.min(2, Math.floor(water / 2));
+      else if (isl.type === 'watermill' && p.res === 'electricity') v = Math.min(law.powerCap, Math.floor(water / 2));
       else if (p.res === 'crystal') {
         const relay = ps.findIndex((q) => q.res === 'relay');
         v = relay >= 0 ? Math.min(p.amount ?? 2, inAmt[i]![relay]!) : 0;
@@ -308,7 +341,33 @@ export function simulate(puzzle: PuzzleDef, state: BoardState, moves = 0, par = 
   };
   const required = puzzle.required.map(check);
   const optional = puzzle.optional.map(check);
-  return { islands, links, delivered, objectives: { required, optional }, solved: required.every(Boolean), prosperity, produced };
+  const result: SimResult = { islands, links, delivered, objectives: { required, optional }, solved: required.every(Boolean), prosperity, produced };
+  if (isMulti(puzzle)) result.secrets = secretsOf(puzzle, result, thriving, wouldScorch, active);
+  return result;
+}
+
+/**
+ * Secret discoveries: deterministic transformations read off the finished flow (never from visuals).
+ * - Amethyst Oasis: an active desert whose water arrives on a crystal beam or quantum link.
+ * - Enchanted Forest: an active forest whose water arrives on a crystal beam or quantum link.
+ * - Glacial Aurora: an active glacier melted by heat that crossed a rift from another reality.
+ * - Festival of Lights: a thriving village lit by power that crossed a rift or a quantum link.
+ * - Obsidian Garden: thermal inversion lets a forest, farm or village live against a volcano vent that would burn it.
+ * - World Harmony: every island in every reality is alive.
+ */
+function secretsOf(puzzle: PuzzleDef, sim: SimResult, thriving: boolean[], wouldScorch: boolean[], active: boolean[]): DiscoveryId[] {
+  const type = (id: string) => puzzle.islands.find((x) => x.id === id)?.type;
+  const into = (to: IslandType, res: Resource, kinds: Link['kind'][]) =>
+    sim.links.some((l) => l.amount > 0 && l.res === res && kinds.includes(l.kind) && type(l.to) === to && sim.islands[l.to]?.active);
+  const out: DiscoveryId[] = [];
+  if (into('desert', 'water', ['bridge', 'quantum'])) out.push('amethyst-oasis');
+  if (into('frozen', 'heat', ['rift'])) out.push('glacial-aurora');
+  if (into('forest', 'water', ['bridge', 'quantum'])) out.push('enchanted-forest');
+  if (wouldScorch.some((w, i) => w && active[i])) out.push('obsidian-garden');
+  const villageIdx = (id: string) => puzzle.islands.findIndex((x) => x.id === id);
+  if (sim.links.some((l) => l.amount > 0 && l.res === 'electricity' && (l.kind === 'rift' || l.kind === 'quantum') && type(l.to) === 'village' && thriving[villageIdx(l.to)])) out.push('festival-of-lights');
+  if (puzzle.islands.every((isl) => sim.islands[isl.id]?.active)) out.push('world-harmony');
+  return out;
 }
 
 /** Prosperity per active island (architect score); thriving villages add 3. */
@@ -333,11 +392,11 @@ function consumed(ps: PortDef[], res: Resource): number {
   return ps.reduce((a, p) => a + (p.dir === 'in' && p.res === res ? (p.amount ?? 1) : 0), 0);
 }
 
-function bridgeTarget(ctx: Ctx, occ: Map<number, number>, s: Slot, side: Side): number | undefined {
+function bridgeTarget(ctx: Ctx, occ: Map<number, number>, s: Slot, side: Side, range = BRIDGE_RANGE): number | undefined {
   const [dx, dz] = SIDE_VEC[side];
-  for (let step = 1; step <= BRIDGE_RANGE; step++) {
+  for (let step = 1; step <= range; step++) {
     for (const level of [s.level, s.level - 1, s.level + 1]) {
-      const slot = ctx.slotAt.get(key(s.x + dx * step, s.z + dz * step, level));
+      const slot = ctx.slotAt.get(key(s.x + dx * step, s.z + dz * step, level, realityOf(s)));
       if (slot === undefined) continue;
       const j = occ.get(slot);
       if (j !== undefined) return j;

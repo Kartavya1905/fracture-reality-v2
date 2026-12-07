@@ -1,6 +1,7 @@
-import { applyMove, canonicalKey, replay, validateMove } from './moves';
+import { applyMove, canonicalKey, replay, timeOf, validateMove } from './moves';
+import { chargesLeft, realityCount, realityOf } from './realities';
 import { initialState, lastEvent, occupancy, simulate } from './sim';
-import type { BoardState, Move, PuzzleDef, SimResult } from './types';
+import type { BoardState, Move, Power, PuzzleDef, SimResult } from './types';
 
 /**
  * What a search aims for. `solved`: every required objective (1 star, and par is the fewest moves to it).
@@ -20,12 +21,27 @@ export function legalMoves(puzzle: PuzzleDef, state: BoardState, made = 0): Move
     return i === undefined ? null : !puzzle.islands[i]?.fixed;
   };
   const ids = puzzle.slots.map((s) => s.id).sort((a, b) => a - b);
+  const reality = new Map(puzzle.slots.map((s) => [s.id, realityOf(s)]));
   for (const s of ids)
     if (movable(s)) {
       out.push({ t: 'rot', s });
       out.push({ t: 'rot', s, ccw: true });
     }
-  if (puzzle.events?.length) return out.filter((m) => validateMove(puzzle, state, m, made) === null).concat(swaps(made));
+  // Reality powers, only while charges remain.
+  const charge = (p: Power) => chargesLeft(puzzle, state, p) > 0;
+  const R = realityCount(puzzle);
+  for (let r = 0; r < R; r++) {
+    if (charge('gravity')) out.push({ t: 'gravity', r });
+    if (charge('thermal')) out.push({ t: 'thermal', r });
+  }
+  if (charge('rewind')) out.push({ t: 'rewind' });
+  if (charge('link'))
+    for (const a of ids) {
+      const i = occ.get(a);
+      if (i === undefined || puzzle.islands[i]!.type !== 'crystal') continue;
+      for (const b of ids) if (b !== a && occ.has(b) && state.ql?.[i] !== occ.get(b)) out.push({ t: 'link', a, b });
+    }
+  const pairs: Move[] = [];
   for (let x = 0; x < ids.length; x++) {
     for (let y = x + 1; y < ids.length; y++) {
       const a = ids[x]!;
@@ -34,21 +50,28 @@ export function legalMoves(puzzle: PuzzleDef, state: BoardState, made = 0): Move
       const mb = movable(b);
       if (ma === false || mb === false) continue;
       if (ma === null && mb === null) continue;
-      if (ma) out.push({ t: 'swap', a, b });
-      else out.push({ t: 'swap', a: b, b: a });
+      const cross = reality.get(a) !== reality.get(b);
+      if (cross && !charge('phase')) continue;
+      const t = cross ? 'phase' : 'swap';
+      if (ma) pairs.push({ t, a, b });
+      else pairs.push({ t, a: b, b: a });
     }
   }
-  return out;
+  // Timed, entangled and multi-reality puzzles have extra rules: keep only legal moves.
+  const strict = !!(puzzle.events?.length || puzzle.entangled?.length || R > 1);
+  if (puzzle.events?.length) return out.filter((m) => validateMove(puzzle, state, m, made) === null).concat(swaps(made));
+  return strict ? out.concat(pairs).filter((m) => validateMove(puzzle, state, m, made) === null) : out.concat(pairs);
 
   function swaps(m: number): Move[] {
     const res: Move[] = [];
     for (let x = 0; x < ids.length; x++)
       for (let y = x + 1; y < ids.length; y++)
-        for (const mv of [{ t: 'swap', a: ids[x]!, b: ids[y]! } as Move, { t: 'swap', a: ids[y]!, b: ids[x]! } as Move])
-          if (validateMove(puzzle, state, mv, m) === null) {
-            res.push(mv);
-            break;
-          }
+        for (const t of ['swap', 'phase'] as const)
+          for (const mv of [{ t, a: ids[x]!, b: ids[y]! } as Move, { t, a: ids[y]!, b: ids[x]! } as Move])
+            if (validateMove(puzzle, state, mv, m) === null) {
+              res.push(mv);
+              break;
+            }
     return res;
   }
 }
@@ -76,7 +99,7 @@ export function solve(
 ): SolveResult {
   const maxNodes = opts.maxNodes ?? 250_000;
   const seen = new Map<string, { prev: string | null; move: Move | null }>();
-  const startKey = (puzzle.events?.length ? `${Math.min(opts.made ?? 0, lastEvent(puzzle))}#` : '') + canonicalKey(puzzle, start);
+  const startKey = (puzzle.events?.length ? `${Math.min(timeOf(start, opts.made ?? 0), lastEvent(puzzle))}#` : '') + canonicalKey(puzzle, start);
   seen.set(startKey, { prev: null, move: null });
   let frontier: { key: string; state: BoardState }[] = [{ key: startKey, state: start }];
   let depth = 0;
@@ -88,7 +111,7 @@ export function solve(
   const timed = !!puzzle.events?.length;
   const end = lastEvent(puzzle);
   // Time only matters until the last crumbling event.
-  const keyOf = (s: BoardState, d: number) => (timed ? `${Math.min(d, end)}#` : '') + canonicalKey(puzzle, s);
+  const keyOf = (s: BoardState, d: number) => (timed ? `${Math.min(timeOf(s, d), end)}#` : '') + canonicalKey(puzzle, s);
   const goal = opts.goal ?? 'solved';
   const isSolved = (s: BoardState, d = 0) => !!opts.accept?.(s, d) || meetsGoal(puzzle, simulate(puzzle, s, d), goal);
   if (isSolved(start, base)) {

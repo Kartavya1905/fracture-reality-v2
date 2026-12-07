@@ -64,6 +64,11 @@ export class Controller {
     return simulate(this.puzzle, applyMove(this.puzzle, this.state, m, this.moves), this.moves + 1, this.puzzle.par);
   }
 
+  /** Why a move is illegal, or null. */
+  whyNot(m: Move) {
+    return validateMove(this.puzzle, this.state, m, this.moves);
+  }
+
   canMove(m: Move): boolean {
     return validateMove(this.puzzle, this.state, m, this.moves) === null;
   }

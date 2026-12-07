@@ -14,6 +14,19 @@ import { SpatialAudio, type AudioSettings } from '../audio/engine';
 import { chainDelays } from '../audio/profiles';
 import { BOARD_MAX, Board, scrambleBoard, suggestGoals, trayCounts, type BoardKind } from './builder';
 import { Controller } from './controller';
+import { LAWS, lawOf, realityOf } from '../../shared/engine/realities';
+import type { MoveError } from '../../shared/engine/moves';
+
+/** Player-facing reasons for rejected reality actions. */
+const WHY: Partial<Record<MoveError, string>> = {
+  'other-reality': 'Islands cannot simply move between realities. Use Phase Shift.',
+  'same-reality': 'Phase Shift sends an island to another reality.',
+  'no-charge': 'No charges left for that power.',
+  entangled: 'Its entangled twin cannot follow, so nothing moves.',
+  'not-crystal': 'Only a Crystal Spire can hold a quantum link.',
+};
+const realityName = (r: number) => LAWS[lawOf(ctl.puzzle, r)].name;
+const slotReality = (slot: number) => realityOf(ctl.puzzle.slots.find((x) => x.id === slot) ?? { id: 0, x: 0, z: 0, level: 0 });
 import { enqueue, mergeProfile, nextLevel, record, retryable, type PendingLevel } from './records';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -784,6 +797,9 @@ function tryMove(m: Move) {
     audio.invalid();
     if (m.t === 'wait') return toast('Nothing left to wait for.');
     if (mode === 'architect' && level?.budget !== undefined && ctl.moves >= level.budget) return toast('Budget spent. Press Finish, or undo.');
+    const why = ctl.whyNot(m);
+    if (why && WHY[why]) return toast(WHY[why]!);
+    if (m.t !== 'rot' && m.t !== 'swap' && m.t !== 'phase') return toast('Not a valid move.');
     if (mode === 'survival' && crumbledSlots(ctl.puzzle, ctl.moves).has(m.t === 'rot' ? m.s : m.b)) return toast('That ground has crumbled away.');
     const fixedSlot = m.t === 'rot' ? m.s : ctl.isMovable(m.a) ? m.b : m.a;
     toast(ctl.islandAt(fixedSlot) !== undefined && !ctl.isMovable(fixedSlot) ? 'That island is anchored in place.' : 'Not a valid move.');
@@ -1463,7 +1479,16 @@ async function hint() {
     return i === undefined ? 'that island' : `the ${ISLANDS[ctl.puzzle.islands[i]!.type].name}`;
   };
   if (move.t === 'wait') coach('Hint: wait one turn.');
-  else if (move.t === 'rot') {
+  else if (move.t === 'gravity') coach(`Hint: use <b>Gravity Flip</b> in the ${realityName(move.r)} reality.`);
+  else if (move.t === 'thermal') coach(`Hint: use <b>Thermal Inversion</b> in the ${realityName(move.r)} reality.`);
+  else if (move.t === 'rewind') coach('Hint: use <b>Temporal Rewind</b>.');
+  else if (move.t === 'link') {
+    ctl.select(move.a);
+    coach(`Hint: use <b>Quantum Link</b> to aim this crystal at ${name(move.b)} (${realityName(slotReality(move.b))} reality).`);
+  } else if (move.t === 'phase') {
+    ctl.select(move.a);
+    coach(`Hint: <b>Phase Shift</b> ${name(move.a)} into the ${realityName(slotReality(move.b))} reality (slot ${slotLabel(move.b)}).`);
+  } else if (move.t === 'rot') {
     ctl.select(move.s);
     coach(`Hint: turn ${name(move.s)} ${move.ccw ? '<b>Left</b> (counter-clockwise)' : '<b>Right</b> (clockwise)'}.`);
   } else {
