@@ -47,7 +47,7 @@ export function applyMove(puzzle: PuzzleDef, state: BoardState, m: Move, made = 
     // time passes
   } else if (m.t === 'rot') {
     const i = occ.get(m.s)!;
-    next.rot[i] = ((next.rot[i] ?? 0) + 1) % 4;
+    next.rot[i] = ((next.rot[i] ?? 0) + (m.ccw ? 3 : 1)) % 4;
   } else {
     const ia = occ.get(m.a)!;
     const ib = occ.get(m.b);
@@ -75,7 +75,7 @@ export function parseMoves(input: unknown): Move[] | null {
     if (typeof raw !== 'object' || raw === null) return null;
     const r = raw as Record<string, unknown>;
     if (r.t === 'wait') out.push({ t: 'wait' });
-    else if (r.t === 'rot' && typeof r.s === 'number') out.push({ t: 'rot', s: r.s });
+    else if (r.t === 'rot' && typeof r.s === 'number') out.push(r.ccw === true ? { t: 'rot', s: r.s, ccw: true } : { t: 'rot', s: r.s });
     else if (r.t === 'swap' && typeof r.a === 'number' && typeof r.b === 'number') out.push({ t: 'swap', a: r.a, b: r.b });
     else return null;
   }

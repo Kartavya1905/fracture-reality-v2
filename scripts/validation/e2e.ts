@@ -107,7 +107,7 @@ async function tapSlot(page: Page, slot: number, touch: boolean) {
   await page.waitForTimeout(350);
 }
 
-/** Plays one move with real taps: select (if needed) then rotate or tap the destination. */
+/** Plays one move the way a player does: tap to select, then Left/Right to turn or Move + tap the destination. */
 async function play(page: Page, m: Move, touch: boolean) {
   const s0 = await snap(page);
   const before = s0.moves;
@@ -119,16 +119,15 @@ async function play(page: Page, m: Move, touch: boolean) {
   }
   const from = m.t === 'rot' ? m.s : m.a;
   const sel = (await snap(page)).selected;
-  if (sel !== from) {
-    // Tapping another island while one is selected would swap them: deselect first.
-    if (sel !== null) await page.keyboard.press('Escape');
-    await tapSlot(page, from, touch);
-  }
+  if (sel !== from) await tapSlot(page, from, touch); // taps only select, even with another island selected
   if (m.t === 'rot') {
-    if (touch) await page.tap('#rotate-btn');
-    else await page.keyboard.press('r');
+    if (touch) await page.tap(m.ccw ? '#rotl-btn' : '#rotate-btn');
+    else await page.keyboard.press(m.ccw ? 'q' : 'r');
     await page.waitForTimeout(350);
   } else {
+    if (touch) await page.tap('#move-btn');
+    else await page.keyboard.press('m');
+    await page.waitForTimeout(150);
     await tapSlot(page, m.b, touch);
   }
   const after = await snap(page);
@@ -196,12 +195,41 @@ async function desktop(browser: Browser, daily: GeneratedPuzzle) {
     const proj = (s: number) => page.evaluate((x) => (window as unknown as { __fracture: { project(s: number): { x: number; y: number } } }).__fracture.project(x), s);
     const [a, b] = [await proj(swap.a), await proj(swap.b)];
     const before = (await snap(page)).moves;
+    const occupied = await page.evaluate(() => (window as unknown as { __fracture: { occupied(): number[] } }).__fracture.occupied());
+    const other = occupied.find((s) => s !== swap.a)!;
+    await tapSlot(page, swap.a, false);
+    await tapSlot(page, other, false);
+    const t = await snap(page);
+    check('tapping a second island only moves the selection', t.moves === before && t.selected === other, `moves ${t.moves}, selected ${t.selected}, tapped ${other} of ${occupied.join(',')}, first ${swap.a}`);
     await page.mouse.move(a.x, a.y);
     await page.mouse.down();
-    await page.mouse.move(b.x, b.y, { steps: 12 });
+    await page.mouse.move((a.x + b.x) / 2, (a.y + b.y) / 2, { steps: 8 });
+    await page.waitForTimeout(250);
+    await page.screenshot({ path: join(SHOTS, 'desktop-05b-drag.png') });
+    await page.mouse.move(b.x, b.y, { steps: 8 });
     await page.mouse.up();
     await page.waitForTimeout(500);
-    check('drag-and-drop moves an island', (await snap(page)).moves === before + 1);
+    check('dragging an island onto a spot moves it', (await snap(page)).moves === before + 1);
+    await page.keyboard.press('z');
+    await page.waitForTimeout(300);
+    const box = (await page.locator('#scene').boundingBox())!;
+    await page.mouse.move(box.x + 12, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(box.x + 140, box.y + box.height / 2 + 30, { steps: 10 });
+    await page.mouse.up();
+    await page.waitForTimeout(300);
+    check('dragging empty sky orbits without moving anything', (await snap(page)).moves === before);
+    await tapSlot(page, swap.a, false);
+    await page.click('#rotl-btn');
+    await page.waitForTimeout(300);
+    await page.click('#rotate-btn');
+    await page.waitForTimeout(300);
+    check('Left and Right buttons each turn the island', (await snap(page)).moves === before + 2);
+    await page.click('#move-btn');
+    check('Move button arms move mode', (await page.getAttribute('#move-btn', 'aria-pressed')) === 'true');
+    await tapSlot(page, swap.b, false);
+    check('Move then tap swaps the islands', (await snap(page)).moves === before + 3);
+    check('move mode ends after the swap', (await page.getAttribute('#move-btn', 'aria-pressed')) !== 'true');
   }
   await play(page, path[0]!, false);
   await page.click('#reset-btn');
@@ -335,10 +363,8 @@ async function community(browser: Browser) {
   // Waterfall (slot 0) pours south; turn it east so water runs through the forest to the oasis.
   await maker.keyboard.press('Escape');
   await tapSlot(maker, 0, false);
-  for (let i = 0; i < 3; i++) {
-    await maker.keyboard.press('r');
-    await maker.waitForTimeout(250);
-  }
+  await maker.keyboard.press('q'); // one counter-clockwise turn = three clockwise
+  await maker.waitForTimeout(250);
   await maker.screenshot({ path: join(SHOTS, 'desktop-11-editor.png') });
   await maker.click('#b-next');
   await maker.waitForSelector('#e-title');

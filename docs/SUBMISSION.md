@@ -19,7 +19,7 @@
 ## Demo video script (about 2:30)
 1. 0:00 Reddit feed → the FRACTURE post's splash (hero islands, World #, "Restore the world").
 2. 0:10 Expand → tutorial: tap the forest, tap again to rotate, and the water flows; forest and oasis bloom.
-3. 0:30 Today's world: read the objectives, select an island to show its card (needs/gives), drag to see the ghost link preview.
+3. 0:30 Today's world: read the objectives, select an island to show its card (needs/gives), drag it across the board: it lifts off and a beam with ghost connections previews the landing (taps only select, so nothing moves by accident).
 4. 1:00 Solve with a rotation, a swap and a cascade; restoration bursts; the result card (score breakdown, streak, rank).
 5. 1:30 First discovery: open the World Archive, then the leaderboard, then inspect another player's configuration.
 6. 1:55 Comment my result → the score reply in the pinned thread. Share. Subscribe.

@@ -9,6 +9,8 @@ import { LinkLayer, type LinkEnd } from './links';
 
 export type PickHandlers = {
   tap(slot: number | null): void;
+  /** Can the island on this slot be picked up? If not, a drag from it orbits the camera. */
+  grabbable(slot: number): boolean;
   dragStart(slot: number): boolean;
   dragHover(from: number, slot: number | null): void;
   drop(from: number, slot: number | null): void;
@@ -31,6 +33,8 @@ export class World {
   private puzzle: GeneratedPuzzle | null = null;
   private clock = new THREE.Clock();
   private raycaster = new THREE.Raycaster();
+  /** Hits the visible island models (layer 0), so a tap selects what is actually under the finger. */
+  private islandRay = new THREE.Raycaster();
   private sun: THREE.DirectionalLight;
   private dust: THREE.Points;
   /** Drifting rock shards around the world: one InstancedMesh, one draw call. */
@@ -38,6 +42,14 @@ export class World {
   private shardSeeds: { base: THREE.Vector3; spin: THREE.Euler; s: number; ph: number }[] = [];
   private burst: THREE.Points | null = null;
   private burstT = 0;
+  /** Drag-and-drop: the carried island, its carry height and the drop-target beam and ring. */
+  private carried: IslandView | null = null;
+  private carryY = 0;
+  /** The slot the carried island floats over, if any (where it lands on release). */
+  private carryOver: number | null = null;
+  private dropBeam: THREE.Mesh;
+  private dropRing: THREE.Mesh;
+  private landRings: { mesh: THREE.Mesh; t: number }[] = [];
   private center = new THREE.Vector3();
   private radius = 30;
   private bounds = new THREE.Box3();
@@ -90,6 +102,12 @@ export class World {
     this.shards.receiveShadow = false;
     this.scene.add(this.shards);
     this.scene.add(this.links.group, this.ghostLinks.group);
+    const glow = (o: number) => new THREE.MeshBasicMaterial({ color: '#3fd0f0', transparent: true, opacity: o, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
+    this.dropBeam = new THREE.Mesh(new THREE.CylinderGeometry(4.4, 5.2, 1, 40, 1, true).translate(0, 0.5, 0), glow(0.13));
+    this.dropRing = new THREE.Mesh(new THREE.RingGeometry(4.6, 5.6, 48).rotateX(-Math.PI / 2), glow(0.75));
+    this.dropBeam.visible = this.dropRing.visible = false;
+    this.dropBeam.renderOrder = this.dropRing.renderOrder = 2;
+    this.scene.add(this.dropBeam, this.dropRing);
 
     this.controls = new OrbitControls(this.camera, canvas);
     this.controls.enableDamping = true;
@@ -189,6 +207,7 @@ export class World {
 
   setPuzzle(puzzle: GeneratedPuzzle, slotOf: (i: number) => number, rotOf: (i: number) => number) {
     this.userMovedCamera = false;
+    this.endCarry(null);
     if (this.burst) {
       this.scene.remove(this.burst);
       this.burst.geometry.dispose();
@@ -237,6 +256,7 @@ export class World {
       if (slot) v.targetPos.copy(this.slotPosition(slot));
       else v.targetPos.set(0, -400, 0); // fallen (survival)
       v.root.visible = !!slot;
+      v.body.userData.slot = slot ? slot.id : -1;
       v.root.position.copy(v.targetPos);
       v.setRotation(rotOf(i), true);
       if (isl.fixed) this.addAnchor(v);
@@ -337,10 +357,12 @@ export class World {
       const slot = this.puzzle!.slots.find((s) => s.id === slotOf(i));
       if (!slot) {
         // Fell with crumbling ground: drop out of view.
+        v.body.userData.slot = -1;
         v.targetPos.y = -260;
         return;
       }
       v.root.visible = true;
+      v.body.userData.slot = slot.id;
       v.targetPos.copy(this.slotPosition(slot));
       v.setRotation(rotOf(i), false);
     });
@@ -377,17 +399,23 @@ export class World {
     return this.links.set(sim.links, (l) => this.linkEnds(l), this.clock.elapsedTime);
   }
 
-  previewLinks(sim: SimResult | null) {
+  /** Ghost links for a hypothetical move; `placed` gives the island ids that would sit on other slots. */
+  previewLinks(sim: SimResult | null, placed: [string, number][] = []) {
     if (!sim) return this.ghostLinks.clear();
-    this.ghostLinks.set(sim.links, (l) => this.linkEnds(l, true), this.clock.elapsedTime);
+    const at = new Map<string, THREE.Vector3>();
+    for (const [id, slotId] of placed) {
+      const slot = this.puzzle?.slots.find((x) => x.id === slotId);
+      if (slot) at.set(id, this.slotPosition(slot));
+    }
+    this.ghostLinks.set(sim.links, (l) => this.linkEnds(l, at), this.clock.elapsedTime);
   }
 
-  private linkEnds(l: Link, ghost = false): LinkEnd | null {
+  private linkEnds(l: Link, at?: Map<string, THREE.Vector3>): LinkEnd | null {
     const a = this.views.get(l.from);
     const b = this.views.get(l.to);
     if (!a || !b) return null;
-    const pa = ghost ? a.targetPos : a.targetPos;
-    const pb = b.targetPos;
+    const pa = at?.get(l.from) ?? a.targetPos;
+    const pb = at?.get(l.to) ?? b.targetPos;
     if (l.kind === 'bridge') {
       return { from: pa.clone().add(new THREE.Vector3(0, TOP + 3.0, 0)), to: pb.clone().add(new THREE.Vector3(0, TOP + 0.8, 0)) };
     }
@@ -414,6 +442,92 @@ export class World {
     if (v) v.liftTarget = 1.1;
   }
 
+  /** Pick an island up: it rises above the board and follows the pointer until `endCarry`. */
+  beginCarry(id: string) {
+    const v = this.views.get(id);
+    if (!v) return;
+    this.carried = v;
+    this.carryOver = null;
+    this.carryY = v.targetPos.y + 3.2;
+    v.carry = v.root.position.clone().setY(this.carryY);
+    v.liftTarget = 0.6;
+    this.canvas.style.cursor = 'grabbing';
+  }
+
+  /** Let go. With a landing slot the island squashes on arrival and a ring of light spreads out. */
+  endCarry(landSlot: number | null) {
+    const v = this.carried;
+    this.carried = null;
+    this.setDropTarget(null, false);
+    this.canvas.style.cursor = '';
+    if (!v) return;
+    v.carry = null;
+    if (landSlot === null) return;
+    v.land();
+    const slot = this.puzzle?.slots.find((x) => x.id === landSlot);
+    if (!slot || this.reducedMotion) return;
+    const ring = new THREE.Mesh(
+      new THREE.RingGeometry(4.2, 5.0, 48).rotateX(-Math.PI / 2),
+      new THREE.MeshBasicMaterial({ color: '#bff3ff', transparent: true, opacity: 0.9, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide })
+    );
+    ring.position.copy(this.slotPosition(slot)).add(new THREE.Vector3(0, -0.2, 0));
+    this.scene.add(ring);
+    this.landRings.push({ mesh: ring, t: -0.16 });
+  }
+
+  /** Beam and ring over the slot the carried island would land on (cyan: allowed, red: not). */
+  setDropTarget(slotId: number | null, ok: boolean) {
+    const slot = slotId === null ? undefined : this.puzzle?.slots.find((x) => x.id === slotId);
+    this.dropBeam.visible = this.dropRing.visible = !!slot;
+    if (!slot) return;
+    const c = ok ? '#3fd0f0' : '#ff5a4a';
+    (this.dropBeam.material as THREE.MeshBasicMaterial).color.set(c);
+    (this.dropRing.material as THREE.MeshBasicMaterial).color.set(c);
+    const p = this.slotPosition(slot);
+    this.dropRing.position.copy(p).add(new THREE.Vector3(0, -0.25, 0));
+    this.dropBeam.position.copy(p).add(new THREE.Vector3(0, -0.3, 0));
+  }
+
+  /**
+   * Moves the carried island under the pointer. It floats a little above whichever level it is over
+   * (ground or terrace), so the island stays under the finger and lands on the slot right below it.
+   */
+  private carryTo(ev: PointerEvent) {
+    const v = this.carried;
+    if (!v?.carry || !this.puzzle) return;
+    const r = this.canvas.getBoundingClientRect();
+    const ndc = new THREE.Vector2(((ev.clientX - r.left) / r.width) * 2 - 1, -((ev.clientY - r.top) / r.height) * 2 + 1);
+    this.raycaster.setFromCamera(ndc, this.camera);
+    const at = (y: number) => {
+      // Aim at the island's top surface so the pointer stays on the island it holds.
+      const hit = new THREE.Vector3();
+      return this.raycaster.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -(y + TOP)), hit) ? hit : null;
+    };
+    let best: { slot: number; p: THREE.Vector3; y: number } | null = null;
+    let bd = SPACING * 0.62;
+    const planes = new Map<number, THREE.Vector3 | null>();
+    for (const sl of this.puzzle.slots) {
+      if (this.slotMeshes.get(sl.id)?.layers.mask !== 1 << this.pickLayer) continue; // crumbled
+      const base = this.slotPosition(sl);
+      const y = base.y + 3.2;
+      if (!planes.has(y)) planes.set(y, at(y));
+      const p = planes.get(y);
+      if (!p) continue;
+      const d = Math.hypot(p.x - base.x, p.z - base.z);
+      if (d < bd) {
+        bd = d;
+        best = { slot: sl.id, p, y };
+      }
+    }
+    this.carryOver = best?.slot ?? null;
+    const y = best?.y ?? this.carryY;
+    const p = best?.p ?? at(this.carryY);
+    if (!p) return;
+    const off = p.clone().sub(this.center).setY(0);
+    if (off.length() > 70) off.setLength(70);
+    v.carry.set(this.center.x + off.x, y, this.center.z + off.z);
+  }
+
   celebrate() {
     if (this.burst) this.scene.remove(this.burst);
     const n = this.reducedMotion ? 0 : 260;
@@ -434,19 +548,37 @@ export class World {
   }
 
   private installInput() {
-    let downSlot: number | null = null;
     let downAt = { x: 0, y: 0 };
+    /** The island pressed, if it can be picked up; otherwise the gesture orbits the camera. */
+    let grab: number | null = null;
     let dragging = false;
     let pointers = 0;
+    let multi = false;
     let hover: number | null = null;
     const el = this.canvas;
 
     const pick = (ev: PointerEvent): number | null => {
       const r = el.getBoundingClientRect();
       const ndc = new THREE.Vector2(((ev.clientX - r.left) / r.width) * 2 - 1, -((ev.clientY - r.top) / r.height) * 2 + 1);
+      // The island model under the pointer wins; the slot boxes catch empty spots and near misses.
+      this.islandRay.setFromCamera(ndc, this.camera);
+      const bodies = [...this.views.values()].filter((v) => v !== this.carried && v.root.visible && (v.body.userData.slot ?? -1) >= 0).map((v) => v.body);
+      for (const h of this.islandRay.intersectObjects(bodies, true)) {
+        let o: THREE.Object3D | null = h.object;
+        while (o && o.userData.slot === undefined) o = o.parent;
+        if (o && o.userData.slot >= 0) return o.userData.slot as number;
+      }
       this.raycaster.setFromCamera(ndc, this.camera);
       const hits = this.raycaster.intersectObjects([...this.slotMeshes.values()], false);
       return hits.length ? (hits[0]!.object.userData.slot as number) : null;
+    };
+    /** While carrying: the slot the island floats over. */
+    const below = (): number | null => (this.carried ? this.carryOver : null);
+    const reset = () => {
+      dragging = false;
+      grab = null;
+      hover = null;
+      this.controls.enabled = true;
     };
 
     el.addEventListener(
@@ -454,68 +586,60 @@ export class World {
       (ev) => {
         pointers++;
         if (pointers > 1) {
-          if (dragging && downSlot !== null) this.handlers?.drop(downSlot, null);
-          dragging = false;
-          downSlot = null;
-          this.controls.enabled = true;
+          // A second finger turns the gesture into a pinch: put a carried island back.
+          multi = true;
+          if (dragging && grab !== null) this.handlers?.drop(grab, null);
+          reset();
           return;
         }
+        multi = false;
         downAt = { x: ev.clientX, y: ev.clientY };
-        downSlot = pick(ev);
-        // Pressing an island hands the gesture to the game; empty space orbits the camera.
-        this.controls.enabled = downSlot === null;
+        const s = pick(ev);
+        grab = s !== null && this.handlers?.grabbable(s) ? s : null;
+        this.controls.enabled = grab === null;
       },
       { capture: true }
     );
     el.addEventListener('pointermove', (ev) => {
-      if (downSlot === null || pointers > 1) return;
-      const d = Math.hypot(ev.clientX - downAt.x, ev.clientY - downAt.y);
-      if (!dragging && d > 10) {
-        dragging = !!this.handlers?.dragStart(downSlot);
-        if (!dragging) {
-          downSlot = null;
-          this.controls.enabled = true;
-        }
+      if (grab === null || pointers > 1) return;
+      if (!dragging && Math.hypot(ev.clientX - downAt.x, ev.clientY - downAt.y) > 10) {
+        dragging = !!this.handlers?.dragStart(grab);
+        if (!dragging) return reset();
       }
-      if (dragging) {
-        const s = pick(ev);
-        if (s !== hover) {
-          hover = s;
-          this.handlers?.dragHover(downSlot!, s);
-        }
+      if (!dragging) return;
+      this.carryTo(ev);
+      const s = below();
+      if (s !== hover) {
+        hover = s;
+        this.handlers?.dragHover(grab, s);
       }
     });
     const up = (ev: PointerEvent) => {
       pointers = Math.max(0, pointers - 1);
-      if (downSlot !== null || !this.controls.enabled) {
-        const moved = Math.hypot(ev.clientX - downAt.x, ev.clientY - downAt.y);
-        if (dragging && downSlot !== null) this.handlers?.drop(downSlot, pick(ev));
-        else if (moved < 10) this.handlers?.tap(pick(ev));
-      } else {
-        const moved = Math.hypot(ev.clientX - downAt.x, ev.clientY - downAt.y);
-        if (moved < 6) this.handlers?.tap(null);
+      const moved = Math.hypot(ev.clientX - downAt.x, ev.clientY - downAt.y);
+      if (dragging && grab !== null) {
+        this.carryTo(ev);
+        this.handlers?.drop(grab, below());
       }
-      dragging = false;
-      downSlot = null;
-      hover = null;
-      this.controls.enabled = true;
+      // A tap only ever selects: never a move.
+      else if (!multi && pointers === 0 && moved < 8) this.handlers?.tap(pick(ev));
+      reset();
     };
     el.addEventListener('pointerup', up);
     el.addEventListener('pointercancel', () => {
       pointers = 0;
-      dragging = false;
-      downSlot = null;
-      this.controls.enabled = true;
+      if (dragging && grab !== null) this.handlers?.drop(grab, null);
+      reset();
     });
   }
 
   handlers: PickHandlers | null = null;
 
-  /** Screen position of a slot, for HUD anchoring. */
-  project(slot: number): { x: number; y: number } | null {
+  /** Screen position of a point `height` above a slot's base (default: above the island, for HUD anchoring). */
+  project(slot: number, height = 6.5): { x: number; y: number } | null {
     const m = this.slotMeshes.get(slot);
     if (!m) return null;
-    const p = m.position.clone().add(new THREE.Vector3(0, 4, 0)).project(this.camera);
+    const p = m.position.clone().add(new THREE.Vector3(0, height - 2.5, 0)).project(this.camera);
     const r = this.canvas.getBoundingClientRect();
     return { x: ((p.x + 1) / 2) * r.width + r.left, y: ((1 - p.y) / 2) * r.height + r.top };
   }
@@ -531,6 +655,26 @@ export class World {
     }
     this.links.update(dt, t, this.reducedMotion);
     this.ghostLinks.update(dt, t, this.reducedMotion);
+    if (this.dropRing.visible) {
+      const pulse = this.reducedMotion ? 1 : 1 + Math.sin(t * 6) * 0.06;
+      this.dropRing.scale.setScalar(pulse);
+      const top = this.carried ? this.carried.root.position.y - this.dropBeam.position.y : 4;
+      this.dropBeam.scale.set(1, Math.max(0.5, top), 1);
+    }
+    for (let i = this.landRings.length - 1; i >= 0; i--) {
+      const r = this.landRings[i]!;
+      r.t += dt;
+      r.mesh.visible = r.t > 0;
+      const k = Math.max(0, r.t) / 0.7;
+      r.mesh.scale.setScalar(1 + k * 1.6);
+      (r.mesh.material as THREE.MeshBasicMaterial).opacity = 0.9 * (1 - k);
+      if (k >= 1) {
+        this.scene.remove(r.mesh);
+        r.mesh.geometry.dispose();
+        (r.mesh.material as THREE.Material).dispose();
+        this.landRings.splice(i, 1);
+      }
+    }
     if (!this.reducedMotion) {
       this.dust.rotation.y += dt * 0.01;
       this.updateShards(t);

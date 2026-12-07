@@ -106,7 +106,8 @@ export type GeneratedPuzzle = PuzzleDef & {
   stateCount: number;
 };
 
-export type Move = { t: 'swap'; a: number; b: number } | { t: 'rot'; s: number } | { t: 'wait' };
+/** `rot` turns an island a quarter clockwise; `ccw: true` turns it counter-clockwise instead (one move either way). */
+export type Move = { t: 'swap'; a: number; b: number } | { t: 'rot'; s: number; ccw?: true } | { t: 'wait' };
 
 /** Mutable board state: island index -> slot (-1 = fell into the void) and rotation. */
 export type BoardState = { slot: number[]; rot: number[] };

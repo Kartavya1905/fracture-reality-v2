@@ -973,3 +973,23 @@ body.building .coach {
     bottom: calc(220px + var(--safe-b));
   }
 }
+
+/* ---------- compact action bar on phones (up to 8 buttons) ---------- */
+@media (max-width: 520px) {
+  .actions {
+    gap: 2px;
+    padding: 5px;
+    max-width: calc(100vw - 12px);
+  }
+  .actions button {
+    min-width: 42px;
+    height: 54px;
+    padding: 0 2px;
+  }
+  .actions button span {
+    font-size: 10px;
+  }
+}
+body.moving #scene {
+  cursor: crosshair;
+}

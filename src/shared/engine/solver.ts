@@ -12,7 +12,11 @@ export function legalMoves(puzzle: PuzzleDef, state: BoardState, made = 0): Move
     return i === undefined ? null : !puzzle.islands[i]?.fixed;
   };
   const ids = puzzle.slots.map((s) => s.id).sort((a, b) => a - b);
-  for (const s of ids) if (movable(s)) out.push({ t: 'rot', s });
+  for (const s of ids)
+    if (movable(s)) {
+      out.push({ t: 'rot', s });
+      out.push({ t: 'rot', s, ccw: true });
+    }
   if (puzzle.events?.length) return out.filter((m) => validateMove(puzzle, state, m, made) === null).concat(swaps(made));
   for (let x = 0; x < ids.length; x++) {
     for (let y = x + 1; y < ids.length; y++) {

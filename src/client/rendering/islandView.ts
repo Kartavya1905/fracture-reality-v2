@@ -152,6 +152,12 @@ export class IslandView {
   yawTarget = 0;
   private bobPhase: number;
   readonly targetPos = new THREE.Vector3();
+  /** While dragged: where the pointer holds the island (it follows quickly and leans into the motion). */
+  carry: THREE.Vector3 | null = null;
+  private tilt = new THREE.Vector2();
+  private lastPos = new THREE.Vector3();
+  /** Seconds since landing from a drag (squash and settle); < 0 waits, NaN is idle. */
+  private landT = Number.NaN;
 
   constructor(def: IslandPlacement, template: THREE.Object3D, reducedMotion: () => boolean) {
     this.def = def;
@@ -281,6 +287,11 @@ export class IslandView {
     this.buildBadges(rot);
   }
 
+  /** Squash-and-settle after a drop; `delay` lets the island finish its short fall first. */
+  land(delay = 0.16) {
+    if (!this.reducedMotion()) this.landT = -delay;
+  }
+
   update(dt: number, t: number) {
     const rm = this.reducedMotion();
     const k = rm ? 1 : 1 - Math.exp(-dt * 3.2);
@@ -296,7 +307,31 @@ export class IslandView {
     this.badgeGroup.rotation.y = 0;
     // Badges stay in world-aligned side positions (ports are rebuilt on rotation), body animates.
     const bob = rm ? 0 : Math.sin(t * 0.8 + this.bobPhase) * 0.12;
-    this.root.position.lerp(this.targetPos, rm ? 1 : 1 - Math.exp(-dt * 9));
+    this.lastPos.copy(this.root.position);
+    if (this.carry) this.root.position.lerp(this.carry, rm ? 1 : 1 - Math.exp(-dt * 16));
+    else this.root.position.lerp(this.targetPos, rm ? 1 : 1 - Math.exp(-dt * 9));
+    // Lean into the motion while carried (top leads, like a lantern on a string), settle back when let go.
+    let tx = 0;
+    let tz = 0;
+    if (this.carry && !rm && dt > 0) {
+      const vx = (this.root.position.x - this.lastPos.x) / dt;
+      const vz = (this.root.position.z - this.lastPos.z) / dt;
+      const clamp = (v: number) => Math.max(-0.38, Math.min(0.38, v));
+      tx = clamp(vz * 0.014) + Math.sin(t * 3.1) * 0.025;
+      tz = clamp(-vx * 0.014) + Math.cos(t * 2.7) * 0.025;
+    }
+    const kt = rm ? 1 : 1 - Math.exp(-dt * 8);
+    this.tilt.x += (tx - this.tilt.x) * kt;
+    this.tilt.y += (tz - this.tilt.y) * kt;
+    this.root.rotation.x = this.tilt.x;
+    this.root.rotation.z = this.tilt.y;
+    let sq = 0;
+    if (!Number.isNaN(this.landT)) {
+      this.landT += dt;
+      if (this.landT > 0) sq = Math.exp(-this.landT * 6) * Math.sin(this.landT * 20);
+      if (this.landT > 1) this.landT = Number.NaN;
+    }
+    this.body.scale.set(1 + 0.06 * sq, 1 - 0.1 * sq, 1 + 0.06 * sq);
     this.body.position.y = this.lift + bob;
     this.badgeGroup.position.y = this.lift + bob;
 

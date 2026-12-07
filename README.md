@@ -13,15 +13,15 @@ Resources have capacity: a waterfall gives 3 water, a forest drinks 1 and passes
 | Action | Touch / mouse | Keyboard |
 | --- | --- | --- |
 | Select an island | Tap it | `[` `]` cycle |
-| Rotate 90° | Tap it again, or **Rotate** | `R` |
-| Move or swap | Tap the destination, or drag | Arrow keys |
+| Turn 90° | **Left** (counter-clockwise) / **Right** (clockwise) | `Q` / `R` |
+| Move or swap | Drag it onto the destination, or select, press **Move** and tap the destination | `M`, arrow keys |
 | Deselect | Tap empty sky | `Esc` |
 | Undo / redo | Buttons | `Z` / `Y` |
 | Hint (costs points in the daily) | **Hint** | `H` |
 | Wait one turn (Survival) | **Wait** | `W` |
 | Orbit / zoom | Drag empty space, pinch / wheel | |
 
-Anchored islands (bronze chains) cannot move. A dashed ring on a terminal means that input is still unmet.
+Taps only select: tapping another island never moves the one you had selected. Dragging an island lifts it off the board: it follows your finger, leans as it flies, a beam shows where it will land (cyan: allowed, red: not) with the new connections previewed, and it lands with a bump. Dragging empty sky or an anchored island orbits the camera. Anchored islands (bronze chains) cannot move. A dashed ring on a terminal means that input is still unmet.
 
 ## Reddit-native features
 

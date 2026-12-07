@@ -53,6 +53,8 @@ let board: Board | null = null;
 let buildTarget: number | null = null;
 let draft: { puzzle: GeneratedPuzzle; solution: Move[] } | null = null;
 let inspectBack: (() => void) | null = null;
+/** Taps only select. Moving is deliberate: drag the island, or select it, press Move, then tap the destination. */
+let moveMode = false;
 const prefersReduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
 const loggedIn = () => !offline && !!init.username;
 
@@ -153,27 +155,12 @@ async function boot() {
   bar.style.width = '100%';
 
   world.handlers = {
+    // A tap only ever selects. Moving is deliberate: drag an island, or select it and press Move.
     tap: onTap,
-    dragStart: (slot) => {
-      if (!interactive() || !ctl.isMovable(slot)) {
-        if (ctl.islandAt(slot) !== undefined && interactive()) {
-          sfx.invalid();
-          toast('That island is anchored in place.');
-        }
-        return false;
-      }
-      ctl.select(slot);
-      sfx.select();
-      return true;
-    },
-    dragHover: (from, slot) => {
-      world.previewLinks(slot === null || slot === from || mode === 'build' ? null : ctl.preview({ t: 'swap', a: from, b: slot }));
-    },
-    drop: (from, slot) => {
-      world.previewLinks(null);
-      if (slot === null || slot === from) return;
-      tryMove({ t: 'swap', a: from, b: slot });
-    },
+    grabbable: (slot) => interactive() && ctl.islandAt(slot) !== undefined && ctl.isMovable(slot),
+    dragStart,
+    dragHover,
+    drop,
   };
   wireUi();
 
@@ -206,6 +193,8 @@ function interactive() {
 }
 
 function load(puzzle: GeneratedPuzzle, saved: Move[] = []) {
+  moveMode = false;
+  document.body.classList.remove('moving');
   ctl = new Controller(puzzle, saved);
   ctl.on((e) => {
     if (e.type === 'state') onState(e.move, e.undo);
@@ -405,7 +394,7 @@ function startDaily(practice = false) {
   else if (init.day !== init.today) setBanner(`Playing an earlier world (${init.day})`);
   else setBanner(envText(init.puzzle.env));
   if (mode === 'daily' && ctl.moves === 0) {
-    coach(`${init.puzzle.story} <br/><small>Tap an island, then tap where it should go. Tap it again to rotate.</small>`);
+    coach(`${init.puzzle.story} <br/><small>Tap an island to select it. Turn it with Left / Right. Drag it to a new spot (or press Move, then tap where it should go).</small>`);
     window.setTimeout(() => ctl.moves === 0 && mode === 'daily' && coach(null), 9000);
   }
 }
@@ -664,29 +653,89 @@ function onTap(slot: number | null) {
   if (!interactive()) return;
   if (mode !== 'tutorial' && !hintTarget && !$('coach').hidden) coach(null);
   const sel = ctl.selected;
+  if (moveMode && sel !== null && slot !== null && slot !== sel) {
+    // The one tap that moves: choosing the destination after pressing Move.
+    setMoveMode(false);
+    tryMove({ t: 'swap', a: sel, b: slot });
+    return;
+  }
+  if (moveMode) setMoveMode(false);
   if (slot === null) {
     ctl.select(null);
     buildTarget = null;
     return;
   }
-  if (sel === null) {
-    if (ctl.islandAt(slot) !== undefined) ctl.select(slot);
-    else if (mode === 'build') {
-      buildTarget = slot;
-      world.highlight(slot, () => 'none', () => undefined);
-      toast('Empty spot chosen: pick an island to place here.');
-    }
+  if (ctl.islandAt(slot) !== undefined) {
+    if (slot !== sel) ctl.select(slot);
     return;
   }
-  if (slot === sel) {
-    tryMove({ t: 'rot', s: slot });
+  ctl.select(null);
+  if (mode === 'build') {
+    buildTarget = slot;
+    world.highlight(slot, () => 'none', () => undefined);
+    toast('Empty spot chosen: pick an island to place here.');
+  }
+}
+
+/** Drag-and-drop: the pressed island lifts off and follows the pointer; valid spots light up. */
+function dragStart(slot: number): boolean {
+  if (!interactive() || ctl.islandAt(slot) === undefined || !ctl.isMovable(slot)) return false;
+  if (mode !== 'tutorial' && !hintTarget && !$('coach').hidden) coach(null);
+  if (ctl.selected !== slot) ctl.select(slot);
+  moveMode = true; // reuses the Move highlights, without the toast
+  document.body.classList.add('moving');
+  onSelect();
+  world.beginCarry(ctl.puzzle.islands[ctl.islandAt(slot)!]!.id);
+  sfx.select();
+  return true;
+}
+
+function dragHover(from: number, slot: number | null) {
+  if (slot === null || slot === from) {
+    world.setDropTarget(null, false);
+    world.previewLinks(null);
     return;
   }
-  if (!ctl.isMovable(sel)) {
-    ctl.select(ctl.islandAt(slot) !== undefined ? slot : null);
-    return;
+  const m: Move = { t: 'swap', a: from, b: slot };
+  const ok = ctl.canMove(m);
+  world.setDropTarget(slot, ok);
+  if (!ok) return world.previewLinks(null);
+  const idOf = (s: number) => {
+    const i = ctl.islandAt(s);
+    return i === undefined ? undefined : ctl.puzzle.islands[i]!.id;
+  };
+  const placed: [string, number][] = [[idOf(from)!, slot]];
+  const other = idOf(slot);
+  if (other) placed.push([other, from]);
+  world.previewLinks(ctl.preview(m), placed);
+}
+
+function drop(from: number, slot: number | null) {
+  world.previewLinks(null);
+  moveMode = false;
+  document.body.classList.remove('moving');
+  const m: Move | null = slot !== null && slot !== from ? { t: 'swap', a: from, b: slot } : null;
+  const ok = !!m && interactive() && ctl.canMove(m);
+  world.endCarry(ok ? slot : null);
+  if (m) tryMove(m); // an invalid drop explains itself and the island floats home
+  onSelect();
+}
+
+function setMoveMode(on: boolean) {
+  moveMode = on && ctl.selected !== null && ctl.isMovable(ctl.selected);
+  document.body.classList.toggle('moving', moveMode);
+  $('move-btn').setAttribute('aria-pressed', String(moveMode));
+  onSelect();
+  if (moveMode) {
+    const i = ctl.islandAt(ctl.selected!)!;
+    toast(`Tap where the ${ISLANDS[ctl.puzzle.islands[i]!.type].name} should go (an island there swaps places).`);
   }
-  tryMove({ t: 'swap', a: sel, b: slot });
+}
+
+function rotate(ccw: boolean) {
+  if (ctl.selected === null) return;
+  if (moveMode) setMoveMode(false);
+  tryMove(ccw ? { t: 'rot', s: ctl.selected, ccw: true } : { t: 'rot', s: ctl.selected });
 }
 
 function tryMove(m: Move) {
@@ -707,7 +756,7 @@ function onSelect() {
   if (ctl.selected !== null) buildTarget = null;
   world.highlight(
     ctl.selected,
-    (slot) => (ctl.selected !== null && ctl.isMovable(ctl.selected) ? (ctl.islandAt(slot) === undefined || ctl.isMovable(slot) ? 'move' : 'blocked') : 'none'),
+    (slot) => (moveMode && ctl.selected !== null ? (ctl.islandAt(slot) === undefined || ctl.isMovable(slot) ? 'move' : 'blocked') : 'none'),
     (slot) => {
       const i = ctl.islandAt(slot);
       return i === undefined ? undefined : ctl.puzzle.islands[i]!.id;
@@ -721,7 +770,7 @@ function onSelect() {
     const i = ctl.islandAt(ctl.selected);
     if (i !== undefined && ctl.puzzle.islands[i]!.type === 'forest') {
       tutorialStep = 1;
-      coach(`Its water terminal faces the wrong way. <b>Tap the Forest again</b> (or press Rotate) to turn it toward the waterfall.`);
+      coach(`Its water terminal faces the wrong way. Press <b>Right</b> (turn clockwise) to face it toward the waterfall. <b>Left</b> turns the other way.`);
     }
   }
 }
@@ -1041,7 +1090,11 @@ function renderActions() {
   const build = mode === 'build';
   ($('undo-btn') as HTMLButtonElement).disabled = !can || !ctl.history.length;
   ($('redo-btn') as HTMLButtonElement).disabled = !can || !ctl.redoStack.length;
-  ($('rotate-btn') as HTMLButtonElement).disabled = !can || ctl.selected === null || !ctl.isMovable(ctl.selected);
+  const canTurn = can && ctl.selected !== null && ctl.isMovable(ctl.selected);
+  ($('rotate-btn') as HTMLButtonElement).disabled = !canTurn;
+  ($('rotl-btn') as HTMLButtonElement).disabled = !canTurn;
+  ($('move-btn') as HTMLButtonElement).disabled = !canTurn;
+  $('move-btn').classList.toggle('primary', moveMode);
   const hb = $('hint-btn') as HTMLButtonElement;
   hb.hidden = build || mode === 'architect';
   hb.disabled = !can || ctl.solved;
@@ -1328,13 +1381,22 @@ async function hint() {
   if (move.t === 'wait') coach('Hint: wait one turn.');
   else if (move.t === 'rot') {
     ctl.select(move.s);
-    coach(`Hint: rotate ${name(move.s)}.`);
+    coach(`Hint: turn ${name(move.s)} ${move.ccw ? '<b>Left</b> (counter-clockwise)' : '<b>Right</b> (clockwise)'}.`);
   } else {
     ctl.select(move.a);
     const empty = ctl.islandAt(move.b) === undefined;
-    coach(`Hint: move ${name(move.a)} ${empty ? 'to the glowing empty spot' : `and swap it with ${name(move.b)}`}.`);
+    coach(`Hint: press <b>Move</b> and put ${name(move.a)} ${empty ? 'on the empty spot' : `in place of ${name(move.b)}`} (slot ${slotLabel(move.b)}).`);
   }
   sfx.select();
+}
+
+/** Human-readable grid position, e.g. "row 2, column 3". */
+function slotLabel(id: number): string {
+  const s = ctl.puzzle.slots.find((x) => x.id === id);
+  if (!s) return '?';
+  const minX = Math.min(...ctl.puzzle.slots.map((x) => x.x));
+  const minZ = Math.min(...ctl.puzzle.slots.map((x) => x.z));
+  return `row ${s.z - minZ + 1}, column ${s.x - minX + 1}${s.level ? ', upper tier' : ''}`;
 }
 
 function moveSelected(side: 0 | 1 | 2 | 3) {
@@ -1376,9 +1438,11 @@ function backFromInspect() {
 }
 
 function wireUi() {
-  $('rotate-btn').onclick = () => ctl.selected !== null && tryMove({ t: 'rot', s: ctl.selected });
-  $('undo-btn').onclick = () => ctl.undo();
-  $('redo-btn').onclick = () => ctl.redo();
+  $('rotate-btn').onclick = () => rotate(false);
+  $('rotl-btn').onclick = () => rotate(true);
+  $('move-btn').onclick = () => setMoveMode(!moveMode);
+  $('undo-btn').onclick = () => (setMoveMode(false), ctl.undo());
+  $('redo-btn').onclick = () => (setMoveMode(false), ctl.redo());
   $('hint-btn').onclick = () => void hint();
   $('wait-btn').onclick = () => tryMove({ t: 'wait' });
   $('finish-btn').onclick = () => {
@@ -1423,8 +1487,11 @@ function wireUi() {
     if (k === 'escape') {
       $('settings').hidden = true;
       $('archive').hidden = true;
-      ctl.select(null);
-    } else if (k === 'r' && ctl.selected !== null) tryMove({ t: 'rot', s: ctl.selected });
+      if (moveMode) setMoveMode(false);
+      else ctl.select(null);
+    } else if (k === 'r' && !e.shiftKey) rotate(false);
+    else if (k === 'q' || (k === 'r' && e.shiftKey)) rotate(true);
+    else if (k === 'm') setMoveMode(!moveMode);
     else if (k === 'z' && (e.ctrlKey || e.metaKey) && e.shiftKey) ctl.redo();
     else if (k === 'z') ctl.undo();
     else if (k === 'y') ctl.redo();
@@ -1442,7 +1509,8 @@ function wireUi() {
   // Debug/QA hook for automated tests; read-only snapshot plus navigation used by the e2e suite.
   (window as unknown as { __fracture: unknown }).__fracture = {
     state: () => ({ mode, moves: ctl.moves, solved: ctl.solved, selected: ctl.selected, puzzle: ctl.puzzle.id, fps: world.fps, sim: ctl.sim, home: !$('home').hidden, board: board?.pieces.length ?? null }),
-    project: (slot: number) => world.project(slot),
+    project: (slot: number) => world.project(slot, 2.3), // just above the island top surface: where a player taps
+    occupied: () => ctl.puzzle.slots.map((s) => s.id).filter((id) => ctl.islandAt(id) !== undefined),
   };
 }
 

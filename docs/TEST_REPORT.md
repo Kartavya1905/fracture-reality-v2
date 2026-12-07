@@ -1,6 +1,6 @@
 # Test report
 
-Last full run: 2026-12-07 (UTC), Windows 11, Node 24, after the gameplay and content expansion.
+Last full run: 2026-12-07 (UTC), Windows 11, Node 24, after adding two-way turning, selection-only taps, the Move button and animated drag-and-drop (all pars re-solved for the new move set).
 
 | Suite | Command | Result |
 | --- | --- | --- |
@@ -9,8 +9,8 @@ Last full run: 2026-12-07 (UTC), Windows 11, Node 24, after the gameplay and con
 | Unit + integration | `npm test` | **69 / 69 pass** (engine 27, capacity 12, content 9, modes 8, server 13) |
 | Content generation | `npm run content` | 60 campaign + 60 daily + 10 architect + 8 survival + tutorial, each replay-verified as it is written |
 | Model contract | `npm run models:check` | **9 / 9 GLBs pass** (2,393 KB) |
-| End-to-end | `npm run build && npm run test:e2e` | **43 / 43 checks pass** |
-| Bundle | `vite build` | game.js 905 KB raw / 209 KB gzip (includes all level data); server 254 KB gzip |
+| End-to-end | `npm run build && npm run test:e2e` | **49 / 49 checks pass** |
+| Bundle | `vite build` | game.js 913 KB raw / 211 KB gzip (includes all level data); server 254 KB gzip |
 
 ## Expansion coverage
 **Capacity** (`tests/capacity.test.ts`): pass-through amounts (3 → 2 → 1), desert shortage, mill power and pass-through, flooding when streams merge above 4, drought and monsoon, heat melting ice, heatwave scorching, no flow without a source (200 random worlds), conservation, villages missing a resource, survival crumbling and the solver, the architect budget and optimiser.
@@ -46,7 +46,7 @@ Screenshots: `tests/screenshots/desktop-0[1-9]-*.png`, `desktop-1[0-2]-*.png`, `
 - undo and redo;
 - a solve at par with a server-verified score and the Flawless badge;
 - first-discovery credit, the World Archive and leaderboard, and inspecting a discovery;
-- a hint from the local solver, drag-and-drop, practice reset, and the score staying locked after a reload;
+- a hint from the local solver, selection-only taps (a second tap never moves an island), drag-and-drop onto a slot, empty-sky drags that only orbit, Left/Right turns and the Move button, practice reset, and the score staying locked after a reload;
 - progress resuming after a reload;
 - a mobile (390×844, touch) solve credited to the first discoverer, with the result card fitting the screen;
 - no page errors.
