@@ -786,14 +786,35 @@ async function signature(browser: Browser) {
   await page.screenshot({ path: join(SHOTS, 'desktop-19-heat-crossing.png') });
   await page.waitForTimeout(1200);
   check('the heat crossed: Ember cooled, Frost spring thawed', (await snap(page)).moves === 5);
+  await page.keyboard.press('v');
+  await page.waitForTimeout(300);
+  const resLegend = (await page.textContent('#vision-legend')) ?? '';
+  check('Resource Vision legend reads alive counts and shortfalls in words', (await page.isVisible('#vision-legend')) && resLegend.includes('alive') && /short|no shortfall/.test(resLegend), resLegend.slice(0, 200));
+  await page.keyboard.press('v');
+  await page.waitForTimeout(300);
+  const hazLegend = (await page.textContent('#vision-legend')) ?? '';
+  check('Hazard Vision legend names cooled and overheated worlds', hazLegend.includes('cooled') && hazLegend.includes('overheated'), hazLegend.slice(0, 200));
+  await page.screenshot({ path: join(SHOTS, 'desktop-21-vision-legend.png') });
+  await page.keyboard.press('v');
+  await page.keyboard.press('v');
+  await page.waitForTimeout(200);
+  check('Normal Vision hides the legend', !(await page.isVisible('#vision-legend')));
   await playReality(page, p, { t: 'swap', a: 3, b: 0 });
-  await page.waitForTimeout(1500);
+  const seq = await page.waitForSelector('#restore-text', { timeout: 6000 }).then(() => true).catch(() => false);
+  await page.waitForTimeout(500);
+  check('restoration sequence plays after the result is saved', seq);
+  await page.screenshot({ path: join(SHOTS, 'desktop-22-restoration.png') });
   const end = await snap(page);
   check('The Divided Kingdom restored at par through the controls', end.solved && end.moves === p.par);
   await page.waitForSelector('#result:not([hidden])', { timeout: 15000 }).catch(() => undefined);
   await page.waitForTimeout(2500);
   check('server records 3 stars', ((await page.textContent('#result')) ?? '').includes('★★★'));
   await page.screenshot({ path: join(SHOTS, 'desktop-20-signature-restored.png') });
+  await page.click('#r-levels');
+  await page.waitForTimeout(500);
+  const arch = (await page.textContent('#menu')) ?? '';
+  check('discovery archive lists secrets as silhouettes with real community counts', arch.includes('Discovery archive') && arch.includes('the community has found'), arch.slice(arch.indexOf('Discovery'), arch.indexOf('Discovery') + 200));
+  await page.screenshot({ path: join(SHOTS, 'desktop-23-discovery-archive.png') });
   await ctx.close();
 }
 

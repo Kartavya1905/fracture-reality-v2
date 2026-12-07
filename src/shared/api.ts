@@ -79,6 +79,8 @@ export type Profile = {
   daily: { total: number; streak: number; bestStreak: number };
   /** Secret discoveries this player has found (Parallel Realities). */
   secrets?: string[];
+  /** Community archive: secret id → the first player to find it (real server records only). */
+  firstFinders?: Record<string, string>;
 };
 export type LevelResult = { kind: LevelKind; id: string; stars: number; best: LevelRecord; improved: boolean; value?: number; rank?: number; newFragments: string[]; discoveries?: Discovery[] };
 export type CommunityMeta = { id: string; title: string; author: string; par: number; islands: number; plays: number; solves: number; created: number; difficulty: number };

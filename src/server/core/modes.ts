@@ -67,7 +67,7 @@ async function records(store: Store, userId: string): Promise<Record<string, Lev
 
 export async function getProfile(store: Store, userId: string | null): Promise<Profile> {
   if (!userId) return { levels: {}, campaignStars: 0, fragments: unlockedFragments(0, 0), variants: ['classic'], world: [], daily: { total: 0, streak: 0, bestStreak: 0 } };
-  const [levels, user, worldRaw, secrets] = await Promise.all([records(store, userId), store.hGetAll(k.user(userId)), store.get(k.world(userId)), store.hGetAll(k.secrets(userId))]);
+  const [levels, user, worldRaw, secrets, finders] = await Promise.all([records(store, userId), store.hGetAll(k.user(userId)), store.get(k.world(userId)), store.hGetAll(k.secrets(userId)), store.hGetAll(k.secretFirst())]);
   const done = new Set(Object.keys(levels).filter((id) => id.startsWith('c') && levels[id]!.stars > 0));
   const campaignStars = Object.entries(levels).reduce((a, [id, r]) => a + (id.startsWith('c') ? r.stars : 0), 0);
   const daily = { total: Number(user.total ?? 0) || 0, streak: Number(user.streak ?? 0) || 0, bestStreak: Number(user.bestStreak ?? 0) || 0 };
@@ -85,6 +85,7 @@ export async function getProfile(store: Store, userId: string | null): Promise<P
     world,
     daily,
     secrets: Object.keys(secrets).sort(),
+    firstFinders: finders,
   };
 }
 

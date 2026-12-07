@@ -417,11 +417,20 @@ function showRealities() {
   }).join('');
   const found = new Set(profile.secrets ?? []);
   const secrets = (Object.keys(SECRETS) as DiscoveryId[])
-    .map((id) => `<li><div><b>${found.has(id) ? SECRETS[id].name : '???'}</b> <span class="who">${found.has(id) ? SECRETS[id].text : 'Not yet discovered'}</span></div><span>${found.has(id) ? '◆' : ''}</span></li>`)
+    .map((id) => {
+      const mine = found.has(id);
+      const first = profile.firstFinders?.[id];
+      // Undiscovered entries stay silhouettes: no name, no hint, only whether anyone has found them.
+      const title = mine ? escapeHtml(SECRETS[id].name) : `<span class="silhouette" aria-label="Undiscovered secret">${'▮'.repeat(Math.max(4, Math.min(12, SECRETS[id].name.length)))}</span>`;
+      const who = first ? `First found by u/${escapeHtml(first)}${mine && first === init.username ? ' (you!)' : ''}` : 'No one in this community has found it yet';
+      return `<li class="${mine ? 'found' : 'unfound'}"><div><b>${title}</b> <span class="who">${mine ? `${escapeHtml(SECRETS[id].text)} · ` : ''}${who}</span></div><span>${mine ? '◆' : '◇'}</span></li>`;
+    })
     .join('');
+  const nFound = (Object.keys(SECRETS) as DiscoveryId[]).filter((id) => found.has(id)).length;
+  const nCommunity = Object.keys(profile.firstFinders ?? {}).length;
   const m = menu(`<div class="eyebrow">Expansion · ${REALITIES.filter((l) => profile.levels[l.id]).length}/${REALITIES.length}</div><h2>Parallel Realities</h2>
     <p class="small">Two worlds, two sets of physical laws, joined by rifts. Restore both at once.</p>${html}
-    <h3>Secret discoveries</h3><p class="small">Hidden transformations the laws allow. The first player in the community to find each one is remembered.</p><ul class="list">${secrets}</ul>`);
+    <h3>Discovery archive</h3><p class="small">Hidden transformations the laws allow. You have found ${nFound}/${Object.keys(SECRETS).length}; the community has found ${nCommunity}. The first finder of each is remembered.</p><ul class="list archive">${secrets}</ul>`);
   m.querySelectorAll<HTMLButtonElement>('button[data-level]').forEach((b) => (b.onclick = () => startLevel('realities', REALITIES.find((l) => l.id === b.dataset.level)!)));
 }
 
@@ -1282,7 +1291,60 @@ async function finishLevel() {
     }
   } else profile = localProfile();
   res ??= { kind, id: l.id, stars: localStars, best: localLevels()[l.id]!, improved, ...(value !== undefined ? { value } : {}), newFragments: profile.fragments.slice(fragsBefore) };
-  window.setTimeout(() => showLevelResult(l, kind, res, localStars, value, unsynced), kind === 'architect' ? 200 : 1300);
+  // The result is already saved (device first, then server), so the sequence can be skipped at any moment.
+  if (kind === 'realities' && isMulti(ctl.puzzle)) await restorationSequence();
+  window.setTimeout(() => showLevelResult(l, kind, res, localStars, value, unsynced), kind === 'architect' ? 200 : kind === 'realities' ? 0 : 1300);
+}
+
+/**
+ * Restoration: each reality lights up in turn and energy crosses the fracture, then the result card.
+ * About 2.4 s, skippable (tap, Skip or any key), and replaced by a short pause with reduced motion.
+ */
+function restorationSequence(): Promise<void> {
+  const p = ctl.puzzle;
+  if (world.reducedMotion) return new Promise((ok) => window.setTimeout(ok, 400));
+  return new Promise((ok) => {
+    const el = document.createElement('div');
+    el.className = 'restore';
+    el.setAttribute('role', 'status');
+    el.innerHTML = '<p id="restore-text"></p><button class="btn ghost" id="restore-skip">Skip</button>';
+    document.body.appendChild(el);
+    const timers: number[] = [];
+    let done = false;
+    const end = () => {
+      if (done) return;
+      done = true;
+      timers.forEach((t) => window.clearTimeout(t));
+      window.removeEventListener('keydown', end);
+      el.remove();
+      ok();
+    };
+    const say = (t: string) => {
+      const x = document.getElementById('restore-text');
+      if (x) x.textContent = t;
+    };
+    const n = p.realities!.length;
+    for (let r = 0; r < n; r++)
+      timers.push(
+        window.setTimeout(() => {
+          const law = effectiveLaw(p, ctl.state, r);
+          world.sweep(r, law.color, true);
+          audio.reality(lawOf(p, r));
+          say(`${law.name} restored`);
+        }, 150 + r * 650)
+      );
+    timers.push(
+      window.setTimeout(() => {
+        const rifts = p.rifts ?? [];
+        if (rifts.length) world.stream(rifts.map((x) => x.a), rifts.map((x) => x.b), '#ffe6a6', undefined, 48);
+        world.celebrate();
+        say(n === 2 ? 'Two realities. One world again.' : 'Every reality, one world again.');
+      }, 150 + n * 650)
+    );
+    timers.push(window.setTimeout(end, 400 + n * 650 + 1100));
+    el.onclick = end;
+    window.addEventListener('keydown', end);
+  });
 }
 
 function showLevelResult(l: Level, kind: LevelKind, r: LevelResult | null, localStars: number, value?: number, unsynced = false) {
@@ -1319,7 +1381,7 @@ function showLevelResult(l: Level, kind: LevelKind, r: LevelResult | null, local
       <button class="btn" id="r-retry">Retry</button>
       <button class="btn ghost" id="r-levels">${kind === 'campaign' || kind === 'realities' ? 'Levels' : 'Challenges'}</button>
       <button class="btn ghost" id="r-home">Home</button>
-      ${postcardSupported() ? '<button class="btn ghost" id="r-postcard">Postcard</button>' : ''}
+      ${postcardSupported() ? '<button class="btn ghost" id="r-postcard">Postcard</button>' : '<button class="btn ghost" id="r-copy">Copy result</button>'}
     </div>
     ${kind === 'architect' ? '<ul class="list" id="r-leaders"></ul>' : ''}
   </div>`;
@@ -1329,6 +1391,8 @@ function showLevelResult(l: Level, kind: LevelKind, r: LevelResult | null, local
   $('r-retry').onclick = () => startLevel(kind, l);
   const pc = document.getElementById('r-postcard');
   if (pc) pc.onclick = () => void sharePostcard(l, s, (r?.discoveries ?? []).map((d) => SECRETS[d.id as DiscoveryId]?.name ?? d.id));
+  const cp = document.getElementById('r-copy');
+  if (cp) cp.onclick = () => void copyResult(l, s);
   $('r-levels').onclick = () => (kind === 'campaign' ? showCampaign() : kind === 'realities' ? showRealities() : showChallenges());
   $('r-home').onclick = () => showHome();
   if (kind === 'architect' && !offline)
@@ -2016,6 +2080,59 @@ function renderRealm() {
   el.querySelectorAll<HTMLButtonElement>('button[data-r]').forEach((b) => (b.onclick = () => setReality(b.dataset.r === 'all' ? null : Number(b.dataset.r))));
   el.querySelectorAll<HTMLButtonElement>('button[data-pw]').forEach((b) => (b.onclick = () => usePower(b.dataset.pw as Power)));
   $('vision-btn').onclick = () => cycleVision();
+  renderLegend();
+}
+
+/**
+ * Reality Vision legend: what the current lens means in words and icons (never colour alone),
+ * computed from the same simulation and laws the solver uses.
+ */
+function renderLegend() {
+  const el = document.getElementById('vision-legend');
+  if (!el) return;
+  el.hidden = vision === 'normal';
+  if (vision === 'normal') return;
+  const p = ctl.puzzle;
+  const now = timeOf(ctl.state, ctl.moves);
+  const inR = (r: number) => p.islands.flatMap((isl, i) => ((ctl.state.slot[i] ?? -1) >= 0 && slotReality(ctl.state.slot[i]!) === r ? [{ isl, st: ctl.sim.islands[isl.id], slot: ctl.state.slot[i]! }] : []));
+  const rows = p.realities!.map((_, r) => {
+    const law = effectiveLaw(p, ctl.state, r);
+    const here = inR(r);
+    const bits: string[] = [];
+    if (vision === 'resource') {
+      const live = here.filter((h) => h.st?.active).length;
+      bits.push(`◉ ${live}/${here.length} alive`);
+      const short = new Map<string, number>();
+      for (const h of here) for (const f of h.st?.inputs ?? []) if (f.have < f.need) short.set(f.res, (short.get(f.res) ?? 0) + f.need - f.have);
+      bits.push(short.size ? `▼ short: ${[...short].map(([res, k]) => `${res} ${k}`).join(', ')}` : '✓ no shortfall');
+    } else if (vision === 'hazard') {
+      if (law.cooled) bits.push('❄ cooled: vents tame');
+      else if (law.overheated) bits.push('🔥 overheated: vents burn, springs thaw');
+      else if (law.hazards) bits.push('⚠ vents burn what they face');
+      if (law.frozenSprings) bits.push('❄ springs frozen');
+      const scorched = here.filter((h) => h.st?.scorched).length;
+      const flooded = here.filter((h) => h.st?.flooded).length;
+      if (scorched) bits.push(`✕ ${scorched} scorched`);
+      if (flooded) bits.push(`≈ ${flooded} flooded`);
+      const doom = (p.events ?? []).filter((e) => e.move > now && slotReality(e.slot) === r);
+      if (doom.length) bits.push(`⌛ ${doom.length} crumbling (move ${Math.min(...doom.map((e) => e.move))})`);
+      if (bits.length === 0) bits.push('✓ safe');
+    } else {
+      const rifts = (p.rifts ?? []).filter((x) => slotReality(x.a) === r || slotReality(x.b) === r).length;
+      const twins = (p.entangled ?? []).filter((e) => here.some((h) => h.isl.id === e.a || h.isl.id === e.b)).length;
+      const crystals = here.filter((h) => h.isl.type === 'crystal').length;
+      if (rifts) bits.push(`◈ ${rifts} rift${rifts > 1 ? 's' : ''}`);
+      if (twins) bits.push(`∞ ${twins} entangled`);
+      if (crystals) bits.push(`◆ ${crystals} crystal${crystals > 1 ? 's' : ''}`);
+      if (law.flipped) bits.push('⇅ gravity reversed');
+      const pend = (p.events ?? []).filter((e) => e.move > now && slotReality(e.slot) === r);
+      if (pend.length) bits.push(`⌛ ${pend.length} temporal event${pend.length > 1 ? 's' : ''} pending`);
+      if (bits.length === 0) bits.push('no quantum links');
+    }
+    return `<li style="--law:${law.color}"><i></i><b>${law.name}</b> ${bits.map((b) => `<span>${escapeHtml(b)}</span>`).join('')}</li>`;
+  });
+  const key = vision === 'resource' ? 'Bright = alive · grey = dormant' : vision === 'hazard' ? 'Red = scorched, flooded or doomed' : 'Violet = rifts, crystals, twins';
+  el.innerHTML = `<p>${VISION_NAME[vision]} Vision · ${key}</p><ul>${rows.join('')}</ul>`;
 }
 
 /**
@@ -2030,6 +2147,18 @@ function postcardSupported(): boolean {
     return top || share;
   } catch {
     return false;
+  }
+}
+
+/** Text share fallback where an image cannot be saved (e.g. inside the Reddit post view). */
+async function copyResult(l: Level, s: number) {
+  const laws = (l.realities ?? []).map((r) => LAWS[r.law].name).join(' + ');
+  const text = `FRACTURE${laws ? ` · ${laws}` : ''} · ${l.title} ${'★'.repeat(s)}${'☆'.repeat(3 - s)} in ${ctl.moves} moves (par ${l.par})`;
+  try {
+    await navigator.clipboard.writeText(text);
+    toast('Result copied. Paste it in a comment.');
+  } catch {
+    toast(text);
   }
 }
 

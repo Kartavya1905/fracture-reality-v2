@@ -1218,3 +1218,76 @@ body.reality-sky {
 .drag-note[hidden] {
   display: none;
 }
+
+/* Reality Vision legend: icons and words for every lens, not colour alone. */
+.vision-legend {
+  max-width: min(300px, 46vw);
+  padding: 7px 9px;
+  border-radius: var(--r);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  font: 400 11.5px/1.35 var(--sans);
+  color: var(--ink);
+}
+.vision-legend[hidden] {
+  display: none;
+}
+.vision-legend p {
+  margin: 0 0 4px;
+  color: var(--ink-dim);
+}
+.vision-legend ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 4px;
+}
+.vision-legend li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 6px;
+}
+.vision-legend li i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--law);
+}
+.vision-legend li span {
+  color: var(--ink-dim);
+}
+.archive .silhouette {
+  letter-spacing: -1px;
+  color: rgba(244, 235, 221, 0.22);
+}
+.archive li.unfound .who {
+  font-style: italic;
+}
+/* Restoration sequence: a caption over the living world, skippable anywhere. */
+.restore {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  padding: 0 16px calc(118px + env(safe-area-inset-bottom));
+  cursor: pointer;
+}
+.restore p {
+  margin: 0;
+  padding: 8px 16px;
+  border-radius: 999px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  font: 600 18px var(--serif, Georgia, serif);
+  color: var(--ink);
+  text-align: center;
+}
+.restore .btn {
+  min-height: 44px;
+}
