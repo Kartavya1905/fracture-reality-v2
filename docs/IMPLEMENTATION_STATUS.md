@@ -16,6 +16,17 @@ Updated 2026-12-07 UTC. "Verified" means exercised by a test or a recorded run (
 | Start screen | ✅ desktop and phone layouts checked with screenshots |
 | 3D | ✅ instanced rock-shard backdrop (one draw call), flow-weighted conduits, raised terraces in My World and the editor, colour styles, falling islands. Existing adaptive quality kept. No new Blender models |
 
+## Spatial audio
+| Area | Status |
+| --- | --- |
+| Engine | ✅ one AudioContext and one three.js listener on an ear between the orbit target and the camera; PositionalAudio emitters anchored to real model nodes; 7 buses, limiter, voice cap, virtualisation, occlusion, air absorption (`docs/AUDIO.md`) |
+| Island profiles | ✅ 9 distinct, driven by the simulation (water, heat, power, restoration), plus wet-link streams and quantum bridges. Unit-tested rules; e2e confirms layers change when a world is restored |
+| Chain reactions | ✅ dependency-ordered stagger for visuals and sound together (unit-tested on a shipped volcano → ice → mill level) |
+| Interaction cues | ✅ select, pickup, drag air, drop back, rotate + lock, snap, 8 connection types, invalid, undo, redo, reset, hint, achievement, streak, fragment, completion; material-tinted. Trigger counts are checked in e2e |
+| Settings and lifecycle | ✅ HUD mute, 5 sliders, persistence, gesture-only unlock, suspend when hidden or muted, rebuild on level change without leaks, no-Web-Audio fallback (e2e) |
+| Assets | ✅ 0 bytes bundled; all procedural and original (`docs/AUDIO_MANIFEST.md`). FFmpeg is not installed and was not needed |
+| Listening quality | ⚠️ not verified by ear: this environment has no audio output. Measured peak, loudness, seams and spatial levels only. See the checklist in `docs/AUDIO.md` |
+
 ## Platform (unchanged from v1 unless noted)
 | Area | Status |
 | --- | --- |
@@ -27,6 +38,7 @@ Updated 2026-12-07 UTC. "Verified" means exercised by a test or a recorded run (
 ## Known limitations
 - Some daily and late-campaign pars come from the constructed solution because the exhaustive search did not finish. Players can sometimes beat those pars, and every level is always solvable within par.
 - The daily rotation repeats after 60 days. `REUSE=1 DAYS=120 npm run content` extends it from the cache.
+- Audio has not been heard on a real device, and the inline-feed vs expanded web-view behaviour in the Reddit apps is unverified. Locked-screen audio on iOS is unreliable, so we suspend.
 - Real-device frame rates are not measured. Headless software rendering reports about 60 fps, which says nothing about phones.
 - Reddit-only behaviour (sign-in prompt, share sheet, comments posted as the user, scheduler) can only be checked in the playtest.
 - A player who taps a second island while one is selected swaps the two (the documented control). Undo is one tap away.

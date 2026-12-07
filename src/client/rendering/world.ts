@@ -208,6 +208,8 @@ export class World {
   setPuzzle(puzzle: GeneratedPuzzle, slotOf: (i: number) => number, rotOf: (i: number) => number) {
     this.userMovedCamera = false;
     this.endCarry(null);
+    for (const t of this.chainTimers) window.clearTimeout(t);
+    this.chainTimers = [];
     if (this.burst) {
       this.scene.remove(this.burst);
       this.burst.geometry.dispose();
@@ -389,11 +391,20 @@ export class World {
     this.views.get(id)?.setTint(hex);
   }
 
-  applySim(sim: SimResult) {
+  /** Pending staggered status changes (chain reactions); cleared when a newer state arrives. */
+  private chainTimers: number[] = [];
+
+  /** Shows a new simulation state. `delays` (seconds) lets a chain reaction bloom island by island. */
+  applySim(sim: SimResult, delays: ReadonlyMap<string, number> = new Map()) {
     if (!this.puzzle) return [];
+    for (const t of this.chainTimers) window.clearTimeout(t);
+    this.chainTimers = [];
     for (const isl of this.puzzle.islands) {
       const st = sim.islands[isl.id];
-      this.views.get(isl.id)?.applyStatus(st, false);
+      const v = this.views.get(isl.id);
+      const d = delays.get(isl.id) ?? 0;
+      if (d > 0 && !this.reducedMotion) this.chainTimers.push(window.setTimeout(() => v?.applyStatus(st, false), d * 1000));
+      else v?.applyStatus(st, false);
     }
     this.ghostLinks.clear();
     return this.links.set(sim.links, (l) => this.linkEnds(l), this.clock.elapsedTime);
@@ -440,6 +451,16 @@ export class World {
     const id = selected === null ? undefined : islandAt(selected);
     const v = id ? this.views.get(id) : undefined;
     if (v) v.liftTarget = 1.1;
+  }
+
+  /** Turns the camera about the orbit target (test hook; players orbit by dragging). */
+  orbitBy(rad: number) {
+    const t = this.controls.target;
+    const off = this.camera.position.clone().sub(t).applyAxisAngle(new THREE.Vector3(0, 1, 0), rad);
+    this.camera.position.copy(t).add(off);
+    this.camera.lookAt(t);
+    this.userMovedCamera = true;
+    this.controls.update();
   }
 
   /** Pick an island up: it rises above the board and follows the pointer until `endCarry`. */

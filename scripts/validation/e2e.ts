@@ -276,6 +276,7 @@ async function mobile(browser: Browser, daily: GeneratedPuzzle) {
   const path = pathFor(daily);
   await tapSlot(page, path[0]!.t === 'rot' ? path[0]!.s : path[0]!.a, true);
   check('tap selects an island and shows its card', await page.isVisible('#info'));
+  check('a touch unlocks audio on mobile', ['running', 'suspended'].includes((await au(page)).state), (await au(page)).state);
   await page.screenshot({ path: join(SHOTS, 'mobile-02-selected.png') });
   for (const m of path) await play(page, m, true);
   await page.waitForSelector('#result:not([hidden])', { timeout: 15000 });
@@ -286,6 +287,232 @@ async function mobile(browser: Browser, daily: GeneratedPuzzle) {
   check('result card fits the phone viewport', !!box && box.y >= 0 && box.y + box.height <= 844, box ? `${Math.round(box.height)}px tall` : 'no box');
   await page.screenshot({ path: join(SHOTS, 'mobile-03-result.png') });
   await page.context().close();
+}
+
+// ── Audio ───────────────────────────────────────────────────────────────────
+type Em = { key: string; type: string | null; dist: number; gain: number; est: number; pan: number; norm: number; y: number; pos: { x: number; z: number }; root: { x: number; z: number } | null; layers: Record<string, number> };
+type Au = { state: string; muted: boolean; scene: string; settings: Record<string, number | boolean>; buses: Record<string, number>; master: number; buffers: number; nodes: number; voices: number; counts: Record<string, number>; emitters: Em[] };
+const au = (page: Page) => page.evaluate(() => (window as unknown as { __fracture: { audio(): Au } }).__fracture.audio());
+const fx = <T>(page: Page, name: string) => page.evaluate((n) => (window as unknown as { __fracture: Record<string, () => unknown> }).__fracture[n]!() as T, name);
+const cnt = async (page: Page, k: string) => (await au(page)).counts[k] ?? 0;
+const islands = (a: Au) => a.emitters.filter((e) => e.key.startsWith('i:'));
+
+/** Orbits the camera by dragging empty sky (a real pointer gesture), then waits for damping to settle. Returns the turn in degrees. */
+async function orbit(page: Page, dx: number, hookDeg?: number): Promise<number> {
+  const ear = async () => (await page.evaluate(() => (window as unknown as { __fracture: { audio(): { ear: { x: number; z: number } } } }).__fracture.audio().ear));
+  const e0 = await ear();
+  if (hookDeg !== undefined) await page.evaluate((d) => (window as unknown as { __fracture: { orbit(d: number): void } }).__fracture.orbit(d), hookDeg);
+  else if (dx) {
+    const x0 = dx > 0 ? 70 : 1210;
+    await page.mouse.move(x0, 560);
+    await page.mouse.down();
+    await page.mouse.move(x0 + dx, 560, { steps: 24 });
+    await page.mouse.up();
+  }
+  let prev = e0;
+  for (let i = 0; i < 40; i++) {
+    await page.waitForTimeout(250);
+    const e = await ear();
+    if (Math.hypot(e.x - prev.x, e.z - prev.z) < 0.004) break;
+    prev = e;
+  }
+  const e1 = await ear();
+  const c = await page.evaluate(() => {
+    const em = (window as unknown as { __fracture: { audio(): { emitters: { root: { x: number; z: number } | null }[] } } }).__fracture.audio().emitters.filter((x) => x.root);
+    return { x: em.reduce((a, x) => a + x.root!.x, 0) / em.length, z: em.reduce((a, x) => a + x.root!.z, 0) / em.length };
+  });
+  const a0 = Math.atan2(e0.z - c.z, e0.x - c.x);
+  const a1 = Math.atan2(e1.z - c.z, e1.x - c.x);
+  return Math.abs(((((a1 - a0) * 180) / Math.PI + 540) % 360) - 180);
+}
+
+async function audioScenario(browser: Browser, daily: GeneratedPuzzle) {
+  console.log('audio · unlock, spatial mix, interactions, settings, lifecycle');
+  const page = await newPage(browser, 'e2e_audio', { skipTutorial: true });
+  await bootHome(page);
+  check('silent until the player taps (no AudioContext)', (await au(page)).state === 'locked');
+  await openDaily(page);
+  await page.waitForFunction(() => (window as unknown as { __fracture: { audio(): Au } }).__fracture.audio().voices > 3, null, { timeout: 20000 });
+  let a = await au(page);
+  check('first tap starts audio and the world sounds', a.state === 'running' && a.scene === 'play', `${a.state}, ${a.voices} voices, ${a.buffers} buffers`);
+  check('one body emitter per island, no duplicates', islands(a).length === daily.islands.length && new Set(a.emitters.map((e) => e.key)).size === a.emitters.length);
+  const types = daily.islands.map((i) => i.type);
+  const dupes = types.filter((t, i) => types.indexOf(t) !== i);
+  check('duplicate island types share loudness (1/√n)', islands(a).every((e) => Math.abs(e.norm - 1 / Math.sqrt(types.filter((t) => t === e.type).length)) < 0.01), dupes.length ? `dupes: ${[...new Set(dupes)].join(',')}` : 'no duplicates today');
+
+  // Spatial: half an orbit swaps left and right and the near/far order (after the intro camera settles).
+  await orbit(page, 0, 0); // a programmatic orbit also stops the automatic camera refit
+  const before = islands(await au(page));
+  const near = before.reduce((m, e) => (e.dist < m.dist ? e : m));
+  const far = before.reduce((m, e) => (e.dist > m.dist ? e : m));
+  const turn = await orbit(page, 0, 180);
+  const after = islands(await au(page));
+  const by = (k: string) => after.find((e) => e.key === k)!;
+  const sided = before.filter((e) => Math.abs(e.pan) > 0.12);
+  const flipped = sided.filter((e) => Math.sign(by(e.key).pan) !== Math.sign(e.pan)).length;
+  check('orbiting half a turn swaps left and right', turn > 150 && sided.length > 0 && flipped / sided.length >= 0.75, `turned ${turn.toFixed(0)}°, ${flipped}/${sided.length} flipped`);
+  check('the nearest island gets quieter, the farthest louder', by(near.key).gain < near.gain && by(far.key).gain > far.gain && by(far.key).dist < by(near.key).dist, `${near.type} ${near.gain}→${by(near.key).gain}, ${far.type} ${far.gain}→${by(far.key).gain}`);
+  const wf = before.find((e) => e.type === 'waterfall');
+  const vo = before.find((e) => e.type === 'volcano');
+  if (wf && vo) check('waterfall vs volcano levels reverse with the view', Math.sign(wf.gain - vo.gain) !== Math.sign(by(wf.key).gain - by(vo.key).gain) || Math.abs(wf.gain - vo.gain) < 0.02);
+  const mean = (l: Em[]) => l.reduce((s2, e) => s2 + e.gain, 0) / l.length;
+  const m0 = mean(after);
+  await page.mouse.move(640, 400);
+  for (let i = 0; i < 6; i++) await page.mouse.wheel(0, -240);
+  await page.waitForTimeout(1500);
+  check('zooming in brings the world closer (louder)', mean(islands(await au(page))) > m0 * 1.08, `${m0.toFixed(3)} → ${mean(islands(await au(page))).toFixed(3)}`);
+  const terr = after.filter((e) => e.y > 7);
+  for (let i = 0; i < 6; i++) await page.mouse.wheel(0, 240);
+  await page.waitForTimeout(1500);
+  await orbit(page, 0, 180); // back to the opening view for the taps below
+  if (terr.length) check('terrace islands sit higher in the sound field', terr.every((e) => e.y > Math.min(...after.map((x) => x.y)) + 5));
+
+  // Interactions
+  const path = pathFor(daily);
+  const first = path.find((m) => m.t !== 'wait')!;
+  const slot = first.t === 'rot' ? first.s : first.a;
+  await page.keyboard.press('Escape');
+  const s0 = await cnt(page, 'select');
+  await tapSlot(page, slot, false);
+  await tapSlot(page, slot, false);
+  check('selecting plays one click (re-tapping does not repeat it)', (await cnt(page, 'select')) === s0 + 1);
+  const r0 = await cnt(page, 'rotate');
+  const spread = (l: Em[]) => Math.max(...l.filter((e) => e.root).map((e) => Math.hypot(e.pos.x - e.root!.x, e.pos.z - e.root!.z)));
+  const onIsland = (l: Em[]) => spread(l) < 7;
+  await page.keyboard.press('r');
+  await page.waitForTimeout(700);
+  check('a turn plays grind + lock once', (await cnt(page, 'rotate')) === r0 + 1 && (await cnt(page, 'lock')) >= 1);
+  const worst = (await au(page)).emitters.filter((e) => e.root).sort((p, q) => Math.hypot(q.pos.x - q.root!.x, q.pos.z - q.root!.z) - Math.hypot(p.pos.x - p.root!.x, p.pos.z - p.root!.z))[0]!;
+  check('emitters stay on their islands through a turn', onIsland((await au(page)).emitters), `max offset ${spread((await au(page)).emitters).toFixed(1)} (${worst.key} ${worst.type} at ${JSON.stringify(worst.pos)} root ${JSON.stringify(worst.root)})`);
+  await page.keyboard.press('z');
+  await page.waitForTimeout(300);
+  check('undo has its own sound', (await cnt(page, 'undo')) === 1);
+  await page.keyboard.press('y');
+  await page.waitForTimeout(300);
+  check('redo has its own sound', (await cnt(page, 'redo')) === 1 && (await cnt(page, 'rotate')) === r0 + 1);
+  await page.keyboard.press('z');
+  await page.waitForTimeout(300);
+  const fixed = await fx<number[]>(page, 'fixed');
+  const movable = (await fx<number[]>(page, 'occupied')).filter((x) => !fixed.includes(x));
+  if (fixed.length && movable.length) {
+    await tapSlot(page, movable[0]!, false);
+    await page.keyboard.press('m');
+    await tapSlot(page, fixed[0]!, false);
+    check('an invalid move gives one muted knock', (await cnt(page, 'invalid')) === 1);
+  }
+  const swap = path.find((m): m is Extract<Move, { t: 'swap' }> => m.t === 'swap');
+  if (swap) {
+    const pr = (x: number) => page.evaluate((v) => (window as unknown as { __fracture: { project(s: number): { x: number; y: number } } }).__fracture.project(v), x);
+    const [pa, pb] = [await pr(swap.a), await pr(swap.b)];
+    const p0 = await cnt(page, 'pickup');
+    const posBefore = islands(await au(page));
+    await page.mouse.move(pa.x, pa.y);
+    await page.mouse.down();
+    await page.mouse.move(pb.x, pb.y, { steps: 14 });
+    await page.mouse.up();
+    await page.waitForTimeout(900);
+    check('drag: one lift on pickup, one snap on landing', (await cnt(page, 'pickup')) === p0 + 1 && (await cnt(page, 'snap')) >= 1);
+    const posAfter = islands(await au(page));
+    const moved = posAfter.filter((e) => {
+      const was = posBefore.find((x) => x.key === e.key)!;
+      return Math.hypot(e.pos.x - was.pos.x, e.pos.z - was.pos.z) > 6;
+    });
+    check('a moved island carries its emitter to the new slot', moved.length >= 1 && onIsland(posAfter), `${moved.length} moved`);
+    await page.keyboard.press('z');
+    await page.waitForTimeout(300);
+  }
+  await page.keyboard.press('h');
+  await page.waitForTimeout(1500);
+  check('hint chime', (await cnt(page, 'hint')) === 1);
+
+  // Solve: environmental layers change, chain cues and exactly one flourish, no clipping.
+  const layersBefore = JSON.stringify((await au(page)).emitters.map((e) => e.layers));
+  const linksBefore = (await au(page)).emitters.filter((e) => e.key.startsWith('l:')).length;
+  if (await page.isEnabled('#reset-btn')) await page.click('#reset-btn');
+  await page.waitForTimeout(400);
+  for (const m of path) await play(page, m, false);
+  await page.waitForSelector('#result:not([hidden])', { timeout: 15000 });
+  let peak = 0;
+  for (let i = 0; i < 12; i++) {
+    peak = Math.max(peak, await fx<number>(page, 'peak'));
+    await page.waitForTimeout(150);
+  }
+  a = await au(page);
+  check('restored world sounds different (simulation-driven layers)', JSON.stringify(a.emitters.map((e) => e.layers)) !== layersBefore);
+  check('flowing water and bridges get their own emitters', a.emitters.filter((e) => e.key.startsWith('l:')).length >= linksBefore);
+  check('connections confirmed by sound', (await cnt(page, 'connect')) > 0);
+  check('exactly one completion flourish', (await cnt(page, 'complete')) === 1);
+  check('no clipping at the output, all sources playing', peak > 0.001 && peak < 1, `peak ${peak.toFixed(3)}, ${a.voices} voices`);
+  check('voice limit respected', a.voices <= 28, `${a.voices}`);
+  await page.evaluate(() => ((document.getElementById('result') as HTMLElement).hidden = true));
+
+  // Settings: mute, volumes, persistence.
+  await page.click('#mute-btn');
+  await page.waitForTimeout(300);
+  a = await au(page);
+  check('mute silences and suspends audio', a.muted && a.state === 'suspended' && a.master === 0, `${a.state} master ${a.master}`);
+  await page.click('#mute-btn');
+  await page.waitForTimeout(300);
+  check('unmute resumes', (await au(page)).state === 'running');
+  await page.click('#settings-btn');
+  await page.locator('#vol-env').fill('0');
+  await page.locator('#vol-master').fill('55');
+  await page.waitForTimeout(200);
+  a = await au(page);
+  check('world-sound slider drives its bus; master slider drives master', a.buses.env === 0 && Math.abs(a.master - 0.55) < 0.05, `env ${a.buses.env}, master ${a.master}`);
+  await page.locator('#vol-env').fill('25');
+  await page.click('#settings-btn');
+  await page.reload();
+  await page.waitForSelector('#home:not([hidden])', { timeout: 30000 });
+  a = await au(page);
+  check('volume settings persist across reloads', a.settings.env === 0.25 && a.settings.master === 0.55 && a.state === 'locked');
+  await openDaily(page);
+  await page.waitForTimeout(800);
+
+  // Lifecycle: hidden tab suspends, visible resumes; level changes rebuild without leaks.
+  const setVis = (v: string) => page.evaluate((st) => {
+    Object.defineProperty(document, 'visibilityState', { value: st, configurable: true });
+    document.dispatchEvent(new Event('visibilitychange'));
+  }, v);
+  await setVis('hidden');
+  await page.waitForTimeout(400);
+  check('hidden tab suspends audio', (await au(page)).state === 'suspended');
+  await setVis('visible');
+  await page.waitForTimeout(400);
+  check('returning resumes audio', (await au(page)).state === 'running');
+  const n0 = await au(page);
+  for (let i = 0; i < 3; i++) {
+    await page.click('#home-btn');
+    await page.waitForSelector('#home:not([hidden])');
+    check(`menu keeps only the atmosphere (${i + 1})`, (await au(page)).scene === 'menu');
+    await page.click('#h-campaign');
+    await page.waitForSelector('#menu button[data-level]');
+    await page.click('#menu button[data-level]');
+    await page.waitForTimeout(700);
+    const c = await au(page);
+    check(`level change rebuilds emitters (${i + 1})`, islands(c).length === (await page.evaluate(() => (window as unknown as { __fracture: { occupied(): number[] } }).__fracture.occupied().length)) && c.scene === 'play');
+    await page.click('#home-btn');
+    await page.waitForSelector('#home:not([hidden])');
+    await page.click('#h-daily');
+    await page.waitForTimeout(700);
+  }
+  const n1 = await au(page);
+  check('no audio node leak after repeated level loads', n1.emitters.length === n0.emitters.length && Math.abs(n1.nodes - n0.nodes) <= 8, `nodes ${n0.nodes} → ${n1.nodes}`);
+  const fps = await page.evaluate(() => (window as unknown as { __fracture: { state(): { fps: number } } }).__fracture.state().fps);
+  check('render loop keeps running with audio on', fps > 20, `~${fps} fps headless software GL (not a device measurement)`);
+  await page.context().close();
+
+  // No Web Audio at all: the game still plays.
+  const bare = await newPage(browser, 'e2e_noaudio', { skipTutorial: true });
+  await bare.addInitScript(() => {
+    delete (window as unknown as { AudioContext?: unknown }).AudioContext;
+    delete (window as unknown as { webkitAudioContext?: unknown }).webkitAudioContext;
+  });
+  await bootHome(bare);
+  await openDaily(bare);
+  await play(bare, path[0]!, false);
+  check('without Web Audio the game still plays', (await au(bare)).state === 'unsupported' && (await snap(bare)).moves === 1);
+  await bare.context().close();
 }
 
 async function modes(browser: Browser) {
@@ -409,6 +636,7 @@ try {
   await mobile(browser, daily);
   await modes(browser);
   await community(browser);
+  await audioScenario(browser, daily);
 } catch (e) {
   check('scenario completed', false, (e as Error).message.split('\n')[0]);
 } finally {

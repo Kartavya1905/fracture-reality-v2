@@ -4,13 +4,14 @@ import { ISLANDS, ISLAND_TYPES, SIDE_NAME, SIDE_VEC } from '../../shared/engine/
 import { decodeState } from '../../shared/engine/moves';
 import { utcDay } from '../../shared/engine/score';
 import { crumbledSlots, lastEvent } from '../../shared/engine/sim';
-import type { Env, GeneratedPuzzle, IslandType, Move, Objective, PortSide } from '../../shared/engine/types';
+import type { Env, GeneratedPuzzle, IslandType, Move, Objective, PortSide, SimResult } from '../../shared/engine/types';
 import { VARIANTS, architectStars, levelUnlocked, starsFor, unlockedFragments, unlockedVariants, type Variant, type WorldPiece } from '../../shared/progression';
 import { ARCHITECT, CAMPAIGN, CHAPTERS, SURVIVAL, TUTORIAL_PUZZLE, dailyPuzzle, worldNumber, type Level } from '../../shared/puzzles/daily';
 import { World } from '../rendering/world';
 import { RES_LABEL, iconImg } from '../ui/icons';
 import { ApiError, api } from './api';
-import { Sfx } from './audio';
+import { SpatialAudio, type AudioSettings } from '../audio/engine';
+import { chainDelays } from '../audio/profiles';
 import { BOARD_MAX, Board, scrambleBoard, suggestGoals, trayCounts, type BoardKind } from './builder';
 import { Controller } from './controller';
 
@@ -34,7 +35,6 @@ const store = {
 
 type Mode = 'tutorial' | 'daily' | 'practice' | 'inspect' | 'campaign' | 'architect' | 'survival' | 'community' | 'test' | 'build';
 
-const sfx = new Sfx();
 let world: World;
 let ctl: Controller;
 let init: InitResponse;
@@ -55,6 +55,24 @@ let draft: { puzzle: GeneratedPuzzle; solution: Move[] } | null = null;
 let inspectBack: (() => void) | null = null;
 /** Taps only select. Moving is deliberate: drag the island, or select it, press Move, then tap the destination. */
 let moveMode = false;
+
+/** Spatial soundscape. Settings persist in localStorage; the AudioContext only starts on a player gesture. */
+const audio = new SpatialAudio(loadAudioSettings(), (st) => store.set('audio', JSON.stringify(st)));
+let prevSim: SimResult | null = null;
+let redoing = false;
+function loadAudioSettings(): Partial<AudioSettings> {
+  try {
+    const st = JSON.parse(store.get('audio') ?? '{}') as Partial<AudioSettings>;
+    if (store.get('sound') === '0') st.muted = true;
+    return st;
+  } catch {
+    return {};
+  }
+}
+const idAt = (slot: number) => {
+  const i = ctl.islandAt(slot);
+  return i === undefined ? '' : ctl.puzzle.islands[i]!.id;
+};
 const prefersReduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
 const loggedIn = () => !offline && !!init.username;
 
@@ -128,6 +146,7 @@ async function boot() {
   applySettings();
   try {
     world = new World($('scene') as HTMLCanvasElement);
+    world.onFrame = () => audio.frame();
   } catch {
     return fatal();
   }
@@ -200,7 +219,7 @@ function load(puzzle: GeneratedPuzzle, saved: Move[] = []) {
     if (e.type === 'state') onState(e.move, e.undo);
     else if (e.type === 'select') onSelect();
     else if (e.type === 'invalid') {
-      sfx.invalid();
+      audio.invalid();
       toast(e.reason);
     }
   });
@@ -210,6 +229,10 @@ function load(puzzle: GeneratedPuzzle, saved: Move[] = []) {
     (i) => ctl.state.rot[i]!
   );
   world.applySim(ctl.sim);
+  audio.load(puzzle, world);
+  audio.applySim(ctl.sim, new Map(), { instant: true });
+  audio.setScene('play');
+  prevSim = ctl.sim;
   prevActive = new Set(Object.values(ctl.sim.islands).filter((s) => s.active && !s.scorched).map((s) => s.id));
   submitted = false;
   hintTarget = null;
@@ -235,6 +258,7 @@ function showHome() {
   entry = null;
   board = null;
   if (!ctl || ctl.puzzle.id !== init.puzzle.id) load(init.puzzle, init.progress.completed ? [] : init.progress.saved);
+  audio.setScene('menu');
   coach(null);
   setBanner(null);
   $('builder').hidden = true;
@@ -510,7 +534,7 @@ function renderBuilder() {
       const slot = b.add(t, target);
       if (slot === null) return toast('The board is full.');
       buildTarget = null;
-      sfx.place();
+      audio.place(null);
       rebuild(slot);
       scheduleWorldSave();
     };
@@ -649,7 +673,6 @@ function coach(html: string | null) {
 }
 
 function onTap(slot: number | null) {
-  sfx.select();
   if (!interactive()) return;
   if (mode !== 'tutorial' && !hintTarget && !$('coach').hidden) coach(null);
   const sel = ctl.selected;
@@ -666,7 +689,10 @@ function onTap(slot: number | null) {
     return;
   }
   if (ctl.islandAt(slot) !== undefined) {
-    if (slot !== sel) ctl.select(slot);
+    if (slot !== sel) {
+      ctl.select(slot);
+      audio.select(idAt(slot)); // one click per new selection, never on hover or re-tap
+    }
     return;
   }
   ctl.select(null);
@@ -685,8 +711,8 @@ function dragStart(slot: number): boolean {
   moveMode = true; // reuses the Move highlights, without the toast
   document.body.classList.add('moving');
   onSelect();
-  world.beginCarry(ctl.puzzle.islands[ctl.islandAt(slot)!]!.id);
-  sfx.select();
+  world.beginCarry(idAt(slot));
+  audio.pickup(idAt(slot));
   return true;
 }
 
@@ -717,6 +743,7 @@ function drop(from: number, slot: number | null) {
   const m: Move | null = slot !== null && slot !== from ? { t: 'swap', a: from, b: slot } : null;
   const ok = !!m && interactive() && ctl.canMove(m);
   world.endCarry(ok ? slot : null);
+  audio.drop(ok);
   if (m) tryMove(m); // an invalid drop explains itself and the island floats home
   onSelect();
 }
@@ -741,7 +768,7 @@ function rotate(ccw: boolean) {
 function tryMove(m: Move) {
   if (!interactive()) return;
   if (!ctl.canMove(m)) {
-    sfx.invalid();
+    audio.invalid();
     if (m.t === 'wait') return toast('Nothing left to wait for.');
     if (mode === 'architect' && level?.budget !== undefined && ctl.moves >= level.budget) return toast('Budget spent. Press Finish, or undo.');
     if (mode === 'survival' && crumbledSlots(ctl.puzzle, ctl.moves).has(m.t === 'rot' ? m.s : m.b)) return toast('That ground has crumbled away.');
@@ -754,6 +781,7 @@ function tryMove(m: Move) {
 
 function onSelect() {
   if (ctl.selected !== null) buildTarget = null;
+  audio.focus(ctl.selected === null ? null : idAt(ctl.selected));
   world.highlight(
     ctl.selected,
     (slot) => (moveMode && ctl.selected !== null ? (ctl.islandAt(slot) === undefined || ctl.isMovable(slot) ? 'move' : 'blocked') : 'none'),
@@ -790,16 +818,21 @@ function onState(move: Move | null, undo: boolean) {
     (i) => ctl.state.slot[i]!,
     (i) => ctl.state.rot[i]!
   );
-  const added = world.applySim(ctl.sim);
-  if (move) {
-    if (move.t === 'rot') sfx.rotate();
-    else sfx.place();
-  }
-  if (!undo && added.length) added.forEach((_, i) => window.setTimeout(() => sfx.connect(i + ctl.moves), 140 + i * 110));
+  // Chain reactions: islands that just came alive bloom (and sound) one link after another.
+  const delays = chainDelays(prevSim, ctl.sim, undo);
+  const added = world.applySim(ctl.sim, delays);
+  audio.applySim(ctl.sim, delays, { undo });
+  prevSim = ctl.sim;
+  if (move && undo) audio.undo();
+  else if (move && redoing) audio.redo();
+  else if (move?.t === 'rot') audio.rotate(idAt(move.s));
+  else if (move?.t === 'swap') audio.snap(idAt(move.b));
+  redoing = false;
+  if (!undo && added.length) audio.connected(added);
   const nowActive = new Set(Object.values(ctl.sim.islands).filter((s) => s.active && !s.scorched).map((s) => s.id));
   const restoredNow = [...nowActive].filter((id) => !prevActive.has(id)).length;
   prevActive = nowActive;
-  if (restoredNow && !undo) window.setTimeout(() => sfx.restore(), 260);
+  void restoredNow;
   if (hintTarget) {
     hintTarget = null;
     coach(null);
@@ -823,7 +856,7 @@ function onState(move: Move | null, undo: boolean) {
 async function onSolved() {
   ctl.select(null);
   world.celebrate();
-  sfx.complete();
+  audio.complete();
   if (mode === 'tutorial') {
     store.set('tutorial', '1');
     coach(`The forest drinks, and the desert oasis returns. That is the whole idea. <b>Now restore today’s world.</b>`);
@@ -913,6 +946,9 @@ async function finishLevel() {
 function showLevelResult(l: Level, kind: LevelKind, r: LevelResult | null, localStars: number, value?: number) {
   const m = $('result');
   const s = r?.stars ?? localStars;
+  audio.achievement(s);
+  const firstFrag = r?.newFragments?.[0];
+  if (firstFrag) audio.fragment(firstFrag as IslandType);
   const idx = CAMPAIGN.indexOf(l);
   const next = kind === 'campaign' ? CAMPAIGN[idx + 1] : undefined;
   const nextOpen = next && levelUnlocked(next.id, new Set(Object.keys(profile.levels)));
@@ -1169,6 +1205,10 @@ function shareText(r: CompleteResponse | null): string {
 
 function showResult(r: CompleteResponse | null, practice: boolean) {
   const m = $('result');
+  if (r && !practice) {
+    audio.achievement(3);
+    if (r.streak > 1) audio.streak();
+  }
   const sub = init.subreddit;
   const p = init.puzzle;
   const optionalMet = ctl.sim.objectives.optional.filter(Boolean).length;
@@ -1387,7 +1427,7 @@ async function hint() {
     const empty = ctl.islandAt(move.b) === undefined;
     coach(`Hint: press <b>Move</b> and put ${name(move.a)} ${empty ? 'on the empty spot' : `in place of ${name(move.b)}`} (slot ${slotLabel(move.b)}).`);
   }
-  sfx.select();
+  audio.hint();
 }
 
 /** Human-readable grid position, e.g. "row 2, column 3". */
@@ -1417,6 +1457,17 @@ function cycleSelection(dir: 1 | -1) {
   ctl.select(slots[(cur + dir + slots.length) % slots.length]!);
 }
 
+/** Mute button and sliders mirror the saved audio settings. */
+function syncAudioUi() {
+  const st = audio.settings;
+  const btn = $('mute-btn');
+  btn.setAttribute('aria-pressed', String(st.muted));
+  btn.setAttribute('aria-label', st.muted ? 'Sound off: turn sound on' : 'Sound on: mute');
+  btn.classList.toggle('muted', st.muted);
+  for (const key of ['master', 'env', 'interact', 'effects', 'atmos'] as const) ($(`vol-${key}`) as HTMLInputElement).value = String(Math.round(st[key] * 100));
+  $('volumes').classList.toggle('off', st.muted);
+}
+
 function applySettings() {
   const motion = store.get('motion') === '1';
   const sound = store.get('sound') !== '0';
@@ -1424,12 +1475,19 @@ function applySettings() {
   ($('opt-motion') as HTMLInputElement).checked = motion || prefersReduced;
   ($('opt-sound') as HTMLInputElement).checked = sound;
   ($('opt-badges') as HTMLInputElement).checked = badges;
-  sfx.enabled = sound;
+  audio.set({ muted: !sound });
+  syncAudioUi();
   document.body.classList.toggle('reduce-motion', motion);
   if (world) {
     world.reducedMotion = motion || prefersReduced;
     world.badgeOpacity = badges ? 1 : 0;
   }
+}
+
+function redo() {
+  redoing = true;
+  ctl.redo();
+  redoing = false;
 }
 
 function backFromInspect() {
@@ -1442,24 +1500,38 @@ function wireUi() {
   $('rotl-btn').onclick = () => rotate(true);
   $('move-btn').onclick = () => setMoveMode(!moveMode);
   $('undo-btn').onclick = () => (setMoveMode(false), ctl.undo());
-  $('redo-btn').onclick = () => (setMoveMode(false), ctl.redo());
+  $('redo-btn').onclick = () => (setMoveMode(false), redo());
   $('hint-btn').onclick = () => void hint();
   $('wait-btn').onclick = () => tryMove({ t: 'wait' });
   $('finish-btn').onclick = () => {
     if (mode !== 'architect' || submitted) return;
     submitted = true;
     world.celebrate();
-    sfx.complete();
+    audio.complete();
     void finishLevel().finally(() => (submitted = false));
   };
   $('reset-btn').onclick = () => {
     if (mode === 'inspect') return backFromInspect();
+    if (ctl.moves > 0) audio.reset(); // the world exhales before it restarts
     ctl.reset();
   };
   $('home-btn').onclick = () => showHome();
   $('archive-btn').onclick = () => void openArchive(false);
   $('brand').onclick = () => coach($('coach').hidden ? `${escapeHtml(ctl.puzzle.story)}` : null);
   $('settings-btn').onclick = () => ($('settings').hidden = !$('settings').hidden);
+  // Audio starts only from a real gesture inside the game (never while someone scrolls past the post).
+  for (const ev of ['pointerdown', 'keydown', 'touchend'] as const) document.addEventListener(ev, () => audio.unlock(), { capture: true, passive: true });
+  $('mute-btn').onclick = () => {
+    const muted = !audio.settings.muted;
+    store.set('sound', muted ? '0' : '1');
+    ($('opt-sound') as HTMLInputElement).checked = !muted;
+    audio.set({ muted });
+    syncAudioUi();
+  };
+  for (const key of ['master', 'env', 'interact', 'effects', 'atmos'] as const) {
+    const el = $(`vol-${key}`) as HTMLInputElement;
+    el.addEventListener('input', () => audio.set({ [key]: Number(el.value) / 100 }));
+  }
   for (const [id, key] of [
     ['opt-motion', 'motion'],
     ['opt-sound', 'sound'],
@@ -1492,9 +1564,9 @@ function wireUi() {
     } else if (k === 'r' && !e.shiftKey) rotate(false);
     else if (k === 'q' || (k === 'r' && e.shiftKey)) rotate(true);
     else if (k === 'm') setMoveMode(!moveMode);
-    else if (k === 'z' && (e.ctrlKey || e.metaKey) && e.shiftKey) ctl.redo();
+    else if (k === 'z' && (e.ctrlKey || e.metaKey) && e.shiftKey) redo();
     else if (k === 'z') ctl.undo();
-    else if (k === 'y') ctl.redo();
+    else if (k === 'y') redo();
     else if (k === 'h') void hint();
     else if (k === 'w' && mode === 'survival') tryMove({ t: 'wait' });
     else if (k === ']' || k === 'n') cycleSelection(1);
@@ -1510,6 +1582,10 @@ function wireUi() {
   (window as unknown as { __fracture: unknown }).__fracture = {
     state: () => ({ mode, moves: ctl.moves, solved: ctl.solved, selected: ctl.selected, puzzle: ctl.puzzle.id, fps: world.fps, sim: ctl.sim, home: !$('home').hidden, board: board?.pieces.length ?? null }),
     project: (slot: number) => world.project(slot, 2.3), // just above the island top surface: where a player taps
+    audio: () => audio.debug(),
+    peak: () => audio.peak(),
+    orbit: (deg: number) => world.orbitBy((deg * Math.PI) / 180),
+    fixed: () => ctl.puzzle.islands.map((isl, i) => (isl.fixed ? ctl.state.slot[i]! : -1)).filter((x) => x >= 0),
     occupied: () => ctl.puzzle.slots.map((s) => s.id).filter((id) => ctl.islandAt(id) !== undefined),
   };
 }

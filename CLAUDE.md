@@ -21,6 +21,7 @@ Windows tool PATH quirk: call node as `"C:\Program Files\nodejs\node.exe" --impo
 - `src/shared/puzzles`: `content.json` from `scripts/validation/generate-content.ts`; daily rotation from EPOCH 2026-12-01 (`daily.ts`). Engine v2 is capacity-based (integer amounts on links, see docs/GAME_DESIGN.md).
 - `src/shared/progression.ts` (stars, gating, fragments, styles) and `src/shared/community.ts` (validator used by client and server). `src/server/core/modes.ts`: campaign/architect/survival completion, personal world, community library.
 - `src/client/game/builder.ts`: boards for My World, Sandbox and the editor.
+- `src/client/audio`: procedural sound library (`synth.ts`), pure audio rules (`profiles.ts`), spatial engine (`engine.ts`). Audio only reads simulation state. See docs/AUDIO.md.
 - `src/server/core/game.ts`: all game logic over a `Store` interface (Redis in Devvit, `MemoryStore` in tests and the local harness). Idempotency uses `hSetNX`. Keys are prefixed `f:v1`.
 - `src/client/game/main.ts`: modes (tutorial, daily, practice, inspect), HUD, results, archive. `src/client/rendering/world.ts`: scene, input, camera fit, picking.
 

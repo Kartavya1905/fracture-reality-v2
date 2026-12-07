@@ -1,16 +1,17 @@
 # Test report
 
-Last full run: 2026-12-07 (UTC), Windows 11, Node 24, after adding two-way turning, selection-only taps, the Move button and animated drag-and-drop (all pars re-solved for the new move set).
+Last full run: 2026-12-07 (UTC), Windows 11, Node 24, after adding the spatial audio system (and, before it, two-way turning, tap-only selection, the Move button and drag-and-drop).
 
 | Suite | Command | Result |
 | --- | --- | --- |
 | Types | `npm run test:types` | clean |
 | Lint | `npm run lint` | clean |
-| Unit + integration | `npm test` | **69 / 69 pass** (engine 27, capacity 12, content 9, modes 8, server 13) |
+| Unit + integration | `npm test` | **86 / 86 pass** (engine 27, capacity 12, content 9, modes 8, server 13, audio 17) |
 | Content generation | `npm run content` | 60 campaign + 60 daily + 10 architect + 8 survival + tutorial, each replay-verified as it is written |
 | Model contract | `npm run models:check` | **9 / 9 GLBs pass** (2,393 KB) |
-| End-to-end | `npm run build && npm run test:e2e` | **49 / 49 checks pass** |
-| Bundle | `vite build` | game.js 913 KB raw / 211 KB gzip (includes all level data); server 254 KB gzip |
+| End-to-end | `npm run build && npm run test:e2e` | **88 / 88 checks pass** (including 39 audio checks) |
+| Audio assets | `node --import tsx scripts/validation/audio-report.ts` | 27 loops + 3 extras, peak ≤ 0.95, seamless; 0 bytes bundled (`docs/AUDIO_MANIFEST.md`) |
+| Bundle | `vite build` | game.js 937 KB raw / 220 KB gzip (audio engine +14 KB gzip) (includes all level data); server 254 KB gzip |
 
 ## Expansion coverage
 **Capacity** (`tests/capacity.test.ts`): pass-through amounts (3 → 2 → 1), desert shortage, mill power and pass-through, flooding when streams merge above 4, drought and monsoon, heat melting ice, heatwave scorching, no flow without a source (200 random worlds), conservation, villages missing a resource, survival crumbling and the solver, the architect budget and optimiser.
@@ -26,6 +27,24 @@ Last full run: 2026-12-07 (UTC), Windows 11, Node 24, after adding two-way turni
 - architect: optimum solution, Finish, 3 stars, leaderboard;
 - My World: place fragments, debounced save, persists across a reload;
 - community: build in the editor, rotate, pick goals, scramble and test, publish, and see it in the library. A second player on a phone solves it, gets a new discovery, and explores solutions.
+
+**Audio** (`tests/audio.test.ts` and the e2e `audio` scenario, real Web Audio in headless Edge):
+- Library: every loop is deterministic, seamless, never above 0.95 and never silent.
+- Profiles: all 9 types are distinct. Dry channels are silent; water scales with flow; the mill needs water and hums only with power; ice cracks only while frozen; the thaw plays only on the transition; crystals rise when powered; the village gains fountain, hum and bells; the oasis fills gradually; dry or stalled links are silent.
+- Chain order: tested on a shipped volcano/ice/mill level.
+- Spatial maths: levels reverse with the view, equal distances mix equally, no on/off switching, dolly and orthographic zoom, pan, elevation, duplicates, occlusion, air absorption.
+- In the browser:
+  - no AudioContext before a tap;
+  - one emitter per island, with duplicates normalised;
+  - a measured 175° orbit swaps left/right and near/far, and zooming in raises levels;
+  - emitters stay on their islands through turns and moves;
+  - one click per selection; grind and lock; distinct undo and redo; one invalid knock; pickup and snap on drag; hint chime; layers change on restore; connection cues; exactly one flourish;
+  - output peak 0.12 with 25 voices (no clipping) and the voice cap respected;
+  - mute suspends and unmute resumes; sliders drive the buses and persist across a reload;
+  - a hidden tab suspends; menus keep only the atmosphere; three level round-trips with no node leak;
+  - ~60 fps headless with audio on; the game plays without Web Audio;
+  - a touch unlocks audio on mobile.
+- Not verifiable here: how it sounds. This machine session has no speakers or listener.
 
 Screenshots: `tests/screenshots/desktop-0[1-9]-*.png`, `desktop-1[0-2]-*.png`, `mobile-0[0-4]-*.png`.
 

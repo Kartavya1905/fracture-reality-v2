@@ -20,6 +20,7 @@ Resources have capacity: a waterfall gives 3 water, a forest drinks 1 and passes
 | Hint (costs points in the daily) | **Hint** | `H` |
 | Wait one turn (Survival) | **Wait** | `W` |
 | Orbit / zoom | Drag empty space, pinch / wheel | |
+| Sound on / off, volumes | Speaker button; sliders in Settings | |
 
 Taps only select: tapping another island never moves the one you had selected. Dragging an island lifts it off the board: it follows your finger, leans as it flies, a beam shows where it will land (cyan: allowed, red: not) with the new connections previewed, and it lands with a bump. Dragging empty sky or an anchored island orbits the camera. Anchored islands (bronze chains) cannot move. A dashed ring on a terminal means that input is still unmet.
 
@@ -72,4 +73,4 @@ docs/                 design, status, assets, tests, submission
 
 ## Credits
 
-Game design, concept art and direction by Kartavya (GitHub: Kartavya1905). Built with Claude Code. The 3D models, code and audio (synthesised at runtime with WebAudio) are original to this project. Built on Reddit's Devvit Three.js template (BSD-3-Clause).
+Game design, concept art and direction by Kartavya (GitHub: Kartavya1905). Built with Claude Code. The 3D models, code and audio are original to this project. Audio is a spatial soundscape synthesised at runtime with Web Audio, with no audio files at all (see docs/AUDIO.md). Built on Reddit's Devvit Three.js template (BSD-3-Clause).

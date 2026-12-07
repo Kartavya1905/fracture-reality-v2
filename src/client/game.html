@@ -27,6 +27,7 @@
         <button class="icon-btn" id="home-btn" aria-label="Home"><svg viewBox="0 0 24 24"><path d="M3 11l9-7 9 7M5 10v10h5v-6h4v6h5V10"/></svg></button>
         <div class="moves" aria-live="polite"><b id="moves">0</b><span id="par-label">/ par</span></div>
         <button class="icon-btn" id="archive-btn" aria-label="World Archive and leaderboard"><svg viewBox="0 0 24 24"><path d="M4 5h16v4H4zM5 9h14v10H5zM10 12h4"/></svg></button>
+        <button class="icon-btn" id="mute-btn" aria-pressed="false" aria-label="Sound on: mute"><svg viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4z"/><path class="on" d="M16 9a4 4 0 010 6M18.5 6.5a7.5 7.5 0 010 11"/><path class="off" d="M16 9l5 6M21 9l-5 6"/></svg></button>
         <button class="icon-btn" id="settings-btn" aria-label="Settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1L7 17M17 7l2.1-2.1"/></svg></button>
       </div>
     </header>
@@ -50,6 +51,13 @@
 
     <div class="sheet" id="settings" hidden role="dialog" aria-label="Settings">
       <label><input type="checkbox" id="opt-sound" checked /> Sound</label>
+      <div class="volumes" id="volumes" role="group" aria-label="Volume">
+        <label>Master<input type="range" id="vol-master" min="0" max="100" step="1" /></label>
+        <label>World sounds<input type="range" id="vol-env" min="0" max="100" step="1" /></label>
+        <label>Machines &amp; magic<input type="range" id="vol-effects" min="0" max="100" step="1" /></label>
+        <label>Interactions<input type="range" id="vol-interact" min="0" max="100" step="1" /></label>
+        <label>Atmosphere<input type="range" id="vol-atmos" min="0" max="100" step="1" /></label>
+      </div>
       <label><input type="checkbox" id="opt-motion" /> Reduce motion</label>
       <label><input type="checkbox" id="opt-badges" checked /> Show terminal icons</label>
       <button class="link" id="replay-tutorial">Replay the tutorial</button>
