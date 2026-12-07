@@ -1,0 +1,1895 @@
+{
+ "tutorial": {
+  "id": "tutorial",
+  "title": "First Spring",
+  "story": "Turn the forest so its channel faces the waterfall.",
+  "difficulty": 1,
+  "hazards": false,
+  "slots": [
+   {
+    "id": 0,
+    "x": 0,
+    "z": 0,
+    "level": 0
+   },
+   {
+    "id": 1,
+    "x": 1,
+    "z": 0,
+    "level": 0
+   },
+   {
+    "id": 2,
+    "x": 2,
+    "z": 0,
+    "level": 0
+   }
+  ],
+  "islands": [
+   {
+    "id": "waterfall1",
+    "type": "waterfall",
+    "slot": 0,
+    "rot": 3,
+    "fixed": true
+   },
+   {
+    "id": "forest1",
+    "type": "forest",
+    "slot": 1,
+    "rot": 3
+   },
+   {
+    "id": "desert1",
+    "type": "desert",
+    "slot": 2,
+    "rot": 0,
+    "fixed": true
+   }
+  ],
+  "required": [
+   {
+    "kind": "activate",
+    "type": "forest"
+   }
+  ],
+  "optional": [
+   {
+    "kind": "activate",
+    "type": "desert"
+   }
+  ],
+  "par": 1,
+  "solutionCount": 1,
+  "stateCount": 4
+ },
+ "puzzles": [
+  {
+   "id": "thaw",
+   "title": "The Long Thaw",
+   "story": "A frozen reservoir locks away the valley water. Bring the volcano’s heat to the ice.",
+   "difficulty": 1,
+   "hazards": false,
+   "slots": [
+    {
+     "id": 0,
+     "x": 0,
+     "z": 0,
+     "level": 0
+    },
+    {
+     "id": 1,
+     "x": 1,
+     "z": 0,
+     "level": 0
+    },
+    {
+     "id": 2,
+     "x": 2,
+     "z": 0,
+     "level": 0
+    },
+    {
+     "id": 3,
+     "x": 0,
+     "z": 1,
+     "level": 0
+    },
+    {
+     "id": 4,
+     "x": 1,
+     "z": 1,
+     "level": 0
+    },
+    {
+     "id": 5,
+     "x": 2,
+     "z": 1,
+     "level": 0
+    }
+   ],
+   "islands": [
+    {
+     "id": "volcano1",
+     "type": "volcano",
+     "slot": 0,
+     "rot": 0,
+     "fixed": true
+    },
+    {
+     "id": "frozen1",
+     "type": "frozen",
+     "slot": 2,
+     "rot": 0
+    },
+    {
+     "id": "forest1",
+     "type": "forest",
+     "slot": 5,
+     "rot": 0
+    }
+   ],
+   "required": [
+    {
+     "kind": "activate",
+     "type": "forest"
+    }
+   ],
+   "optional": [
+    {
+     "kind": "par"
+    }
+   ],
+   "par": 2,
+   "solutionCount": 1,
+   "stateCount": 320
+  },
+  {
+   "id": "millrun",
+   "title": "Mill Run",
+   "story": "The wheel has not turned in an age. Route the falls through the mill and on to the fields.",
+   "difficulty": 1,
+   "hazards": false,
+   "slots": [
+    {
+     "id": 0,
+     "x": 0,
+     "z": 0,
+     "level": 0
+    },
+    {
+     "id": 1,
+     "x": 1,
+     "z": 0,
+     "level": 0
+    },
+    {
+     "id": 2,
+     "x": 0,
+     "z": 1,
+     "level": 0
+    },
+    {
+     "id": 3,
+     "x": 1,
+     "z": 1,
+     "level": 0
+    },
+    {
+     "id": 4,
+     "x": 0,
+     "z": 2,
+     "level": 0
+    },
+    {
+     "id": 5,
+     "x": 1,
+     "z": 2,
+     "level": 0
+    }
+   ],
+   "islands": [
+    {
+     "id": "waterfall1",
+     "type": "waterfall",
+     "slot": 0,
+     "rot": 0,
+     "fixed": true
+    },
+    {
+     "id": "watermill1",
+     "type": "watermill",
+     "slot": 2,
+     "rot": 1
+    },
+    {
+     "id": "farmland1",
+     "type": "farmland",
+     "slot": 1,
+     "rot": 3
+    }
+   ],
+   "required": [
+    {
+     "kind": "activate",
+     "type": "farmland"
+    }
+   ],
+   "optional": [
+    {
+     "kind": "activate",
+     "type": "watermill"
+    },
+    {
+     "kind": "par"
+    }
+   ],
+   "par": 2,
+   "solutionCount": 17,
+   "stateCount": 320
+  },
+  {
+   "id": "oasis",
+   "title": "Return of the Oasis",
+   "story": "The dunes remember water. Carry it through the forest to the dry basin.",
+   "difficulty": 1,
+   "hazards": false,
+   "slots": [
+    {
+     "id": 0,
+     "x": 0,
+     "z": 0,
+     "level": 0
+    },
+    {
+     "id": 1,
+     "x": 1,
+     "z": 0,
+     "level": 0
+    },
+    {
+     "id": 2,
+     "x": 2,
+     "z": 0,
+     "level": 0
+    },
+    {
+     "id": 3,
+     "x": 0,
+     "z": 1,
+     "level": 0
+    },
+    {
+     "id": 4,
+     "x": 1,
+     "z": 1,
+     "level": 0
+    },
+    {
+     "id": 5,
+     "x": 2,
+     "z": 1,
+     "level": 0
+    }
+   ],
+   "islands": [
+    {
+     "id": "waterfall1",
+     "type": "waterfall",
+     "slot": 0,
+     "rot": 3,
+     "fixed": true
+    },
+    {
+     "id": "forest1",
+     "type": "forest",
+     "slot": 5,
+     "rot": 1
+    },
+    {
+     "id": "desert1",
+     "type": "desert",
+     "slot": 1,
+     "rot": 1
+    }
+   ],
+   "required": [
+    {
+     "kind": "activate",
+     "type": "desert"
+    }
+   ],
+   "optional": [
+    {
+     "kind": "par"
+    }
+   ],
+   "par": 3,
+   "solutionCount": 17,
+   "stateCount": 320
+  },
+  {
+   "id": "frostchain",
+   "title": "Meltwater Terraces",
+   "story": "Heat melts the glacier; its meltwater must feed the farms, then the mill below.",
+   "difficulty": 2,
+   "hazards": false,
+   "slots": [
+    {
+     "id": 0,
+     "x": 0,
+     "z": 0,
+     "level": 0
+    },
+    {
+     "id": 1,
+     "x": 1,
+     "z": 0,
+     "level": 0
+    },
+    {
+     "id": 2,
+     "x": 0,
+     "z": 1,
+     "level": 0
+    },
+    {
+     "id": 3,
+     "x": 1,
+     "z": 1,
+     "level": 0
+    },
+    {
+     "id": 4,
+     "x": 0,
+     "z": 2,
+     "level": 0
+    },
+    {
+     "id": 5,
+     "x": 1,
+     "z": 2,
+     "level": 0
+    },
+    {
+     "id": 6,
+     "x": 0,
+     "z": 3,
+     "level": 0
+    },
+    {
+     "id": 7,
+     "x": 1,
+     "z": 3,
+     "level": 0
+    }
+   ],
+   "islands": [
+    {
+     "id": "volcano1",
+     "type": "volcano",
+     "slot": 0,
+     "rot": 1,
+     "fixed": true
+    },
+    {
+     "id": "frozen1",
+     "type": "frozen",
+     "slot": 6,
+     "rot": 1
+    },
+    {
+     "id": "farmland1",
+     "type": "farmland",
+     "slot": 4,
+     "rot": 1
+    },
+    {
+     "id": "watermill1",
+     "type": "watermill",
+     "slot": 3,
+     "rot": 0
+    }
+   ],
+   "required": [
+    {
+     "kind": "activate",
+     "type": "farmland"
+    },
+    {
+     "kind": "activate",
+     "type": "watermill"
+    }
+   ],
+   "optional": [
+    {
+     "kind": "par"
+    }
+   ],
+   "par": 5,
+   "solutionCount": 2,
+   "stateCount": 13440
+  },
+  {
+   "id": "canal",
+   "title": "The Long Canal",
+   "story": "One spring, three thirsty lands. Line them up so the water runs all the way east.",
+   "difficulty": 2,
+   "hazards": false,
+   "slots": [
+    {
+     "id": 0,
+     "x": 0,
+     "z": 0,
+     "level": 0
+    },
+    {
+     "id": 1,
+     "x": 1,
+     "z": 0,
+     "level": 0
+    },
+    {
+     "id": 2,
+     "x": 2,
+     "z": 0,
+     "level": 0
+    },
+    {
+     "id": 3,
+     "x": 3,
+     "z": 0,
+     "level": 0
+    },
+    {
+     "id": 4,
+     "x": 0,
+     "z": 1,
+     "level": 0
+    },
+    {
+     "id": 5,
+     "x": 1,
+     "z": 1,
+     "level": 0
+    },
+    {
+     "id": 6,
+     "x": 2,
+     "z": 1,
+     "level": 0
+    },
+    {
+     "id": 7,
+     "x": 3,
+     "z": 1,
+     "level": 0
+    }
+   ],
+   "islands": [
+    {
+     "id": "waterfall1",
+     "type": "waterfall",
+     "slot": 0,
+     "rot": 3,
+     "fixed": true
+    },
+    {
+     "id": "forest1",
+     "type": "forest",
+     "slot": 6,
+     "rot": 3
+    },
+    {
+     "id": "watermill1",
+     "type": "watermill",
+     "slot": 4,
+     "rot": 0
+    },
+    {
+     "id": "desert1",
+     "type": "desert",
+     "slot": 2,
+     "rot": 0
+    }
+   ],
+   "required": [
+    {
+     "kind": "activate",
+     "type": "desert"
+    },
+    {
+     "kind": "activate",
+     "type": "watermill"
+    }
+   ],
+   "optional": [
+    {
+     "kind": "par"
+    }
+   ],
+   "par": 4,
+   "solutionCount": 22,
+   "stateCount": 13440
+  },
+  {
+   "id": "cascade",
+   "title": "Cascade",
+   "story": "A spring floats above the world. Its falls pour onto whatever lies beneath.",
+   "difficulty": 2,
+   "hazards": false,
+   "slots": [
+    {
+     "id": 0,
+     "x": 0,
+     "z": 0,
+     "level": 0
+    },
+    {
+     "id": 1,
+     "x": 1,
+     "z": 0,
+     "level": 0
+    },
+    {
+     "id": 2,
+     "x": 2,
+     "z": 0,
+     "level": 0
+    },
+    {
+     "id": 3,
+     "x": 1,
+     "z": 1,
+     "level": 0
+    },
+    {
+     "id": 4,
+     "x": 2,
+     "z": 1,
+     "level": 0
+    },
+    {
+     "id": 5,
+     "x": 1,
+     "z": 2,
+     "level": 0
+    },
+    {
+     "id": 6,
+     "x": 1,
+     "z": 0,
+     "level": 1
+    }
+   ],
+   "islands": [
+    {
+     "id": "waterfall1",
+     "type": "waterfall",
+     "slot": 6,
+     "rot": 0,
+     "fixed": true
+    },
+    {
+     "id": "forest1",
+     "type": "forest",
+     "slot": 4,
+     "rot": 2
+    },
+    {
+     "id": "desert1",
+     "type": "desert",
+     "slot": 2,
+     "rot": 3
+    },
+    {
+     "id": "farmland1",
+     "type": "farmland",
+     "slot": 1,
+     "rot": 1
+    },
+    {
+     "id": "watermill1",
+     "type": "watermill",
+     "slot": 3,
+     "rot": 2
+    }
+   ],
+   "required": [
+    {
+     "kind": "activate",
+     "type": "desert"
+    },
+    {
+     "kind": "activate",
+     "type": "watermill"
+    }
+   ],
+   "optional": [
+    {
+     "kind": "harmony"
+    },
+    {
+     "kind": "par"
+    }
+   ],
+   "par": 3,
+   "solutionCount": 2408,
+   "stateCount": 92160
+  },
+  {
+   "id": "powerline",
+   "title": "Power Line",
+   "story": "The spire wakes when powered. Feed it water and it will throw the flow across the void.",
+   "difficulty": 2,
+   "hazards": false,
+   "slots": [
+    {
+     "id": 0,
+     "x": 0,
+     "z": 0,
+     "level": 0
+    },
+    {
+     "id": 1,
+     "x": 1,
+     "z": 0,
+     "level": 0
+    },
+    {
+     "id": 2,
+     "x": 2,
+     "z": 0,
+     "level": 0
+    },
+    {
+     "id": 3,
+     "x": 0,
+     "z": 1,
+     "level": 0
+    },
+    {
+     "id": 4,
+     "x": 1,
+     "z": 1,
+     "level": 0
+    },
+    {
+     "id": 5,
+     "x": 0,
+     "z": 2,
+     "level": 0
+    },
+    {
+     "id": 6,
+     "x": 3,
+     "z": 1,
+     "level": 0
+    }
+   ],
+   "islands": [
+    {
+     "id": "waterfall1",
+     "type": "waterfall",
+     "slot": 0,
+     "rot": 0,
+     "fixed": true
+    },
+    {
+     "id": "watermill1",
+     "type": "watermill",
+     "slot": 2,
+     "rot": 1
+    },
+    {
+     "id": "farmland1",
+     "type": "farmland",
+     "slot": 3,
+     "rot": 0
+    },
+    {
+     "id": "waterfall2",
+     "type": "waterfall",
+     "slot": 5,
+     "rot": 0
+    },
+    {
+     "id": "crystal1",
+     "type": "crystal",
+     "slot": 4,
+     "rot": 1
+    },
+    {
+     "id": "desert1",
+     "type": "desert",
+     "slot": 6,
+     "rot": 0,
+     "fixed": true
+    }
+   ],
+   "required": [
+    {
+     "kind": "activate",
+     "type": "desert"
+    }
+   ],
+   "optional": [
+    {
+     "kind": "activate",
+     "type": "farmland"
+    },
+    {
+     "kind": "par"
+    }
+   ],
+   "par": 5,
+   "solutionCount": 8,
+   "stateCount": 30720
+  },
+  {
+   "id": "brightvillage",
+   "title": "Lights of the Village",
+   "story": "The village needs water, power and food at once. Every lane must meet at the square.",
+   "difficulty": 3,
+   "hazards": false,
+   "slots": [
+    {
+     "id": 0,
+     "x": 0,
+     "z": 0,
+     "level": 0
+    },
+    {
+     "id": 1,
+     "x": 1,
+     "z": 0,
+     "level": 0
+    },
+    {
+     "id": 2,
+     "x": 2,
+     "z": 0,
+     "level": 0
+    },
+    {
+     "id": 3,
+     "x": 0,
+     "z": 1,
+     "level": 0
+    },
+    {
+     "id": 4,
+     "x": 1,
+     "z": 1,
+     "level": 0
+    },
+    {
+     "id": 5,
+     "x": 2,
+     "z": 1,
+     "level": 0
+    },
+    {
+     "id": 6,
+     "x": 0,
+     "z": 2,
+     "level": 0
+    },
+    {
+     "id": 7,
+     "x": 1,
+     "z": 2,
+     "level": 0
+    },
+    {
+     "id": 8,
+     "x": 2,
+     "z": 2,
+     "level": 0
+    }
+   ],
+   "islands": [
+    {
+     "id": "village1",
+     "type": "village",
+     "slot": 4,
+     "rot": 0,
+     "fixed": true
+    },
+    {
+     "id": "waterfall1",
+     "type": "waterfall",
+     "slot": 1,
+     "rot": 3
+    },
+    {
+     "id": "watermill1",
+     "type": "watermill",
+     "slot": 5,
+     "rot": 1
+    },
+    {
+     "id": "waterfall2",
+     "type": "waterfall",
+     "slot": 2,
+     "rot": 1,
+     "fixed": true
+    },
+    {
+     "id": "farmland1",
+     "type": "farmland",
+     "slot": 0,
+     "rot": 0
+    },
+    {
+     "id": "waterfall3",
+     "type": "waterfall",
+     "slot": 8,
+     "rot": 2,
+     "fixed": true
+    },
+    {
+     "id": "forest1",
+     "type": "forest",
+     "slot": 7,
+     "rot": 2
+    }
+   ],
+   "required": [
+    {
+     "kind": "activate",
+     "type": "village"
+    }
+   ],
+   "optional": [
+    {
+     "kind": "harmony"
+    },
+    {
+     "kind": "par"
+    }
+   ],
+   "par": 5,
+   "solutionCount": 12,
+   "stateCount": 92160
+  },
+  {
+   "id": "steamvalley",
+   "title": "Steam Valley",
+   "story": "The volcano scorches any forest or farm on its vented sides. Shield the green and still bring water.",
+   "difficulty": 3,
+   "hazards": true,
+   "slots": [
+    {
+     "id": 0,
+     "x": 0,
+     "z": 0,
+     "level": 0
+    },
+    {
+     "id": 1,
+     "x": 1,
+     "z": 0,
+     "level": 0
+    },
+    {
+     "id": 2,
+     "x": 2,
+     "z": 0,
+     "level": 0
+    },
+    {
+     "id": 3,
+     "x": 0,
+     "z": 1,
+     "level": 0
+    },
+    {
+     "id": 4,
+     "x": 1,
+     "z": 1,
+     "level": 0
+    },
+    {
+     "id": 5,
+     "x": 2,
+     "z": 1,
+     "level": 0
+    },
+    {
+     "id": 6,
+     "x": 3,
+     "z": 1,
+     "level": 0
+    },
+    {
+     "id": 7,
+     "x": 0,
+     "z": 2,
+     "level": 0
+    },
+    {
+     "id": 8,
+     "x": 1,
+     "z": 2,
+     "level": 0
+    }
+   ],
+   "islands": [
+    {
+     "id": "volcano1",
+     "type": "volcano",
+     "slot": 4,
+     "rot": 0,
+     "fixed": true
+    },
+    {
+     "id": "frozen1",
+     "type": "frozen",
+     "slot": 6,
+     "rot": 0
+    },
+    {
+     "id": "farmland1",
+     "type": "farmland",
+     "slot": 7,
+     "rot": 3
+    },
+    {
+     "id": "waterfall1",
+     "type": "waterfall",
+     "slot": 0,
+     "rot": 0,
+     "fixed": true
+    },
+    {
+     "id": "watermill1",
+     "type": "watermill",
+     "slot": 5,
+     "rot": 0
+    },
+    {
+     "id": "forest1",
+     "type": "forest",
+     "slot": 3,
+     "rot": 2
+    }
+   ],
+   "required": [
+    {
+     "kind": "activate",
+     "type": "farmland"
+    },
+    {
+     "kind": "activate",
+     "type": "forest"
+    },
+    {
+     "kind": "noScorch"
+    }
+   ],
+   "optional": [
+    {
+     "kind": "harmony"
+    },
+    {
+     "kind": "par"
+    }
+   ],
+   "par": 5,
+   "solutionCount": 2,
+   "stateCount": 215040
+  },
+  {
+   "id": "bridge",
+   "title": "Quantum Bridge",
+   "story": "A lone desert drifts beyond the gap. Only the crystal spire can reach it.",
+   "difficulty": 3,
+   "hazards": false,
+   "slots": [
+    {
+     "id": 0,
+     "x": 0,
+     "z": 3,
+     "level": 0
+    },
+    {
+     "id": 1,
+     "x": 1,
+     "z": 3,
+     "level": 0
+    },
+    {
+     "id": 2,
+     "x": 2,
+     "z": 3,
+     "level": 0
+    },
+    {
+     "id": 3,
+     "x": 0,
+     "z": 2,
+     "level": 0
+    },
+    {
+     "id": 4,
+     "x": 1,
+     "z": 2,
+     "level": 0
+    },
+    {
+     "id": 5,
+     "x": 2,
+     "z": 2,
+     "level": 0
+    },
+    {
+     "id": 6,
+     "x": 1,
+     "z": 0,
+     "level": 0
+    }
+   ],
+   "islands": [
+    {
+     "id": "waterfall1",
+     "type": "waterfall",
+     "slot": 0,
+     "rot": 3,
+     "fixed": true
+    },
+    {
+     "id": "watermill1",
+     "type": "watermill",
+     "slot": 1,
+     "rot": 0
+    },
+    {
+     "id": "farmland1",
+     "type": "farmland",
+     "slot": 2,
+     "rot": 1
+    },
+    {
+     "id": "crystal1",
+     "type": "crystal",
+     "slot": 4,
+     "rot": 0
+    },
+    {
+     "id": "waterfall2",
+     "type": "waterfall",
+     "slot": 3,
+     "rot": 0
+    },
+    {
+     "id": "desert1",
+     "type": "desert",
+     "slot": 6,
+     "rot": 0,
+     "fixed": true
+    }
+   ],
+   "required": [
+    {
+     "kind": "activate",
+     "type": "desert"
+    }
+   ],
+   "optional": [
+    {
+     "kind": "activate",
+     "type": "farmland"
+    },
+    {
+     "kind": "par"
+    }
+   ],
+   "par": 6,
+   "solutionCount": 8,
+   "stateCount": 30720
+  },
+  {
+   "id": "frostfire",
+   "title": "Frost and Fire",
+   "story": "The volcano vents south. Put ice in its path, not crops.",
+   "difficulty": 3,
+   "hazards": true,
+   "slots": [
+    {
+     "id": 0,
+     "x": 0,
+     "z": 0,
+     "level": 0
+    },
+    {
+     "id": 1,
+     "x": 1,
+     "z": 0,
+     "level": 0
+    },
+    {
+     "id": 2,
+     "x": 2,
+     "z": 0,
+     "level": 0
+    },
+    {
+     "id": 3,
+     "x": 0,
+     "z": 1,
+     "level": 0
+    },
+    {
+     "id": 4,
+     "x": 1,
+     "z": 1,
+     "level": 0
+    },
+    {
+     "id": 5,
+     "x": 2,
+     "z": 1,
+     "level": 0
+    },
+    {
+     "id": 6,
+     "x": 1,
+     "z": 2,
+     "level": 0
+    },
+    {
+     "id": 7,
+     "x": 2,
+     "z": 2,
+     "level": 0
+    },
+    {
+     "id": 8,
+     "x": 1,
+     "z": 3,
+     "level": 0
+    }
+   ],
+   "islands": [
+    {
+     "id": "volcano1",
+     "type": "volcano",
+     "slot": 1,
+     "rot": 1,
+     "fixed": true
+    },
+    {
+     "id": "frozen1",
+     "type": "frozen",
+     "slot": 8,
+     "rot": 3
+    },
+    {
+     "id": "farmland1",
+     "type": "farmland",
+     "slot": 6,
+     "rot": 0
+    },
+    {
+     "id": "forest1",
+     "type": "forest",
+     "slot": 2,
+     "rot": 1
+    },
+    {
+     "id": "desert1",
+     "type": "desert",
+     "slot": 0,
+     "rot": 0
+    }
+   ],
+   "required": [
+    {
+     "kind": "activate",
+     "type": "farmland"
+    },
+    {
+     "kind": "activate",
+     "type": "forest"
+    },
+    {
+     "kind": "noScorch"
+    }
+   ],
+   "optional": [
+    {
+     "kind": "par"
+    }
+   ],
+   "par": 4,
+   "solutionCount": 40,
+   "stateCount": 430080
+  },
+  {
+   "id": "highland",
+   "title": "Highland Falls",
+   "story": "High falls spin the mill below; the mill powers a spire that bridges to the desert.",
+   "difficulty": 3,
+   "hazards": false,
+   "slots": [
+    {
+     "id": 0,
+     "x": 0,
+     "z": 0,
+     "level": 0
+    },
+    {
+     "id": 1,
+     "x": 1,
+     "z": 0,
+     "level": 0
+    },
+    {
+     "id": 2,
+     "x": 2,
+     "z": 0,
+     "level": 0
+    },
+    {
+     "id": 3,
+     "x": 0,
+     "z": 1,
+     "level": 0
+    },
+    {
+     "id": 4,
+     "x": 1,
+     "z": 1,
+     "level": 0
+    },
+    {
+     "id": 5,
+     "x": 2,
+     "z": 1,
+     "level": 0
+    },
+    {
+     "id": 6,
+     "x": 0,
+     "z": 3,
+     "level": 0
+    },
+    {
+     "id": 7,
+     "x": 1,
+     "z": 3,
+     "level": 0
+    },
+    {
+     "id": 8,
+     "x": 1,
+     "z": 0,
+     "level": 1
+    }
+   ],
+   "islands": [
+    {
+     "id": "waterfall1",
+     "type": "waterfall",
+     "slot": 8,
+     "rot": 0,
+     "fixed": true
+    },
+    {
+     "id": "watermill1",
+     "type": "watermill",
+     "slot": 0,
+     "rot": 3
+    },
+    {
+     "id": "forest1",
+     "type": "forest",
+     "slot": 6,
+     "rot": 0
+    },
+    {
+     "id": "crystal1",
+     "type": "crystal",
+     "slot": 5,
+     "rot": 0
+    },
+    {
+     "id": "waterfall2",
+     "type": "waterfall",
+     "slot": 4,
+     "rot": 1
+    },
+    {
+     "id": "desert1",
+     "type": "desert",
+     "slot": 7,
+     "rot": 0,
+     "fixed": true
+    }
+   ],
+   "required": [
+    {
+     "kind": "activate",
+     "type": "desert"
+    },
+    {
+     "kind": "activate",
+     "type": "forest"
+    }
+   ],
+   "optional": [
+    {
+     "kind": "par"
+    }
+   ],
+   "par": 4,
+   "solutionCount": 1633,
+   "stateCount": 215040
+  },
+  {
+   "id": "glaciermill",
+   "title": "Glacier Mill",
+   "story": "Meltwater turns the mill that lights the village. Hanging falls water the fields.",
+   "difficulty": 3,
+   "hazards": false,
+   "slots": [
+    {
+     "id": 0,
+     "x": 0,
+     "z": 0,
+     "level": 0
+    },
+    {
+     "id": 1,
+     "x": 1,
+     "z": 0,
+     "level": 0
+    },
+    {
+     "id": 2,
+     "x": 2,
+     "z": 0,
+     "level": 0
+    },
+    {
+     "id": 3,
+     "x": 3,
+     "z": 0,
+     "level": 0
+    },
+    {
+     "id": 4,
+     "x": 0,
+     "z": 1,
+     "level": 0
+    },
+    {
+     "id": 5,
+     "x": 1,
+     "z": 1,
+     "level": 0
+    },
+    {
+     "id": 6,
+     "x": 2,
+     "z": 1,
+     "level": 0
+    },
+    {
+     "id": 7,
+     "x": 3,
+     "z": 1,
+     "level": 0
+    },
+    {
+     "id": 8,
+     "x": 1,
+     "z": 0,
+     "level": 1
+    }
+   ],
+   "islands": [
+    {
+     "id": "volcano1",
+     "type": "volcano",
+     "slot": 4,
+     "rot": 0,
+     "fixed": true
+    },
+    {
+     "id": "frozen1",
+     "type": "frozen",
+     "slot": 5,
+     "rot": 1
+    },
+    {
+     "id": "watermill1",
+     "type": "watermill",
+     "slot": 7,
+     "rot": 3
+    },
+    {
+     "id": "village1",
+     "type": "village",
+     "slot": 2,
+     "rot": 2,
+     "fixed": true
+    },
+    {
+     "id": "waterfall1",
+     "type": "waterfall",
+     "slot": 3,
+     "rot": 1,
+     "fixed": true
+    },
+    {
+     "id": "waterfall2",
+     "type": "waterfall",
+     "slot": 8,
+     "rot": 0,
+     "fixed": true
+    },
+    {
+     "id": "farmland1",
+     "type": "farmland",
+     "slot": 1,
+     "rot": 2
+    },
+    {
+     "id": "forest1",
+     "type": "forest",
+     "slot": 0,
+     "rot": 0
+    }
+   ],
+   "required": [
+    {
+     "kind": "activate",
+     "type": "village"
+    }
+   ],
+   "optional": [
+    {
+     "kind": "harmony"
+    },
+    {
+     "kind": "par"
+    }
+   ],
+   "par": 6,
+   "solutionCount": 8,
+   "stateCount": 30720
+  },
+  {
+   "id": "festival",
+   "title": "Harvest Festival",
+   "story": "For the festival the village wants it all: water, power, food and fresh timber.",
+   "difficulty": 4,
+   "hazards": false,
+   "slots": [
+    {
+     "id": 0,
+     "x": 0,
+     "z": 0,
+     "level": 0
+    },
+    {
+     "id": 1,
+     "x": 1,
+     "z": 0,
+     "level": 0
+    },
+    {
+     "id": 2,
+     "x": 2,
+     "z": 0,
+     "level": 0
+    },
+    {
+     "id": 3,
+     "x": 0,
+     "z": 1,
+     "level": 0
+    },
+    {
+     "id": 4,
+     "x": 1,
+     "z": 1,
+     "level": 0
+    },
+    {
+     "id": 5,
+     "x": 2,
+     "z": 1,
+     "level": 0
+    },
+    {
+     "id": 6,
+     "x": 0,
+     "z": 2,
+     "level": 0
+    },
+    {
+     "id": 7,
+     "x": 1,
+     "z": 2,
+     "level": 0
+    },
+    {
+     "id": 8,
+     "x": 2,
+     "z": 2,
+     "level": 0
+    },
+    {
+     "id": 9,
+     "x": 2,
+     "z": 1,
+     "level": 1
+    }
+   ],
+   "islands": [
+    {
+     "id": "village1",
+     "type": "village",
+     "slot": 4,
+     "rot": 0,
+     "fixed": true
+    },
+    {
+     "id": "forest1",
+     "type": "forest",
+     "slot": 7,
+     "rot": 3
+    },
+    {
+     "id": "waterfall1",
+     "type": "waterfall",
+     "slot": 8,
+     "rot": 1,
+     "fixed": true
+    },
+    {
+     "id": "farmland1",
+     "type": "farmland",
+     "slot": 0,
+     "rot": 3
+    },
+    {
+     "id": "waterfall2",
+     "type": "waterfall",
+     "slot": 9,
+     "rot": 0,
+     "fixed": true
+    },
+    {
+     "id": "watermill1",
+     "type": "watermill",
+     "slot": 1,
+     "rot": 1
+    },
+    {
+     "id": "waterfall3",
+     "type": "waterfall",
+     "slot": 2,
+     "rot": 1,
+     "fixed": true
+    },
+    {
+     "id": "waterfall4",
+     "type": "waterfall",
+     "slot": 3,
+     "rot": 3,
+     "fixed": true
+    },
+    {
+     "id": "desert1",
+     "type": "desert",
+     "slot": 6,
+     "rot": 3
+    }
+   ],
+   "required": [
+    {
+     "kind": "activate",
+     "type": "village"
+    },
+    {
+     "kind": "deliver",
+     "res": "timber",
+     "to": "village"
+    }
+   ],
+   "optional": [
+    {
+     "kind": "harmony"
+    },
+    {
+     "kind": "par"
+    }
+   ],
+   "par": 7,
+   "solutionCount": 8,
+   "stateCount": 30720
+  },
+  {
+   "id": "crossing",
+   "title": "Crystal Crossing",
+   "story": "The village floats apart from its farms. Beam the harvest across the rift.",
+   "difficulty": 4,
+   "hazards": false,
+   "slots": [
+    {
+     "id": 0,
+     "x": 0,
+     "z": 0,
+     "level": 0
+    },
+    {
+     "id": 1,
+     "x": 1,
+     "z": 0,
+     "level": 0
+    },
+    {
+     "id": 2,
+     "x": 2,
+     "z": 0,
+     "level": 0
+    },
+    {
+     "id": 3,
+     "x": 3,
+     "z": 0,
+     "level": 0
+    },
+    {
+     "id": 4,
+     "x": 4,
+     "z": 0,
+     "level": 0
+    },
+    {
+     "id": 5,
+     "x": 0,
+     "z": 1,
+     "level": 0
+    },
+    {
+     "id": 6,
+     "x": 1,
+     "z": 1,
+     "level": 0
+    },
+    {
+     "id": 7,
+     "x": 3,
+     "z": 1,
+     "level": 0
+    },
+    {
+     "id": 8,
+     "x": 3,
+     "z": 1,
+     "level": 1
+    },
+    {
+     "id": 9,
+     "x": 0,
+     "z": 2,
+     "level": 0
+    }
+   ],
+   "islands": [
+    {
+     "id": "waterfall1",
+     "type": "waterfall",
+     "slot": 0,
+     "rot": 0,
+     "fixed": true
+    },
+    {
+     "id": "watermill1",
+     "type": "watermill",
+     "slot": 6,
+     "rot": 0
+    },
+    {
+     "id": "crystal1",
+     "type": "crystal",
+     "slot": 3,
+     "rot": 3
+    },
+    {
+     "id": "farmland1",
+     "type": "farmland",
+     "slot": 9,
+     "rot": 0
+    },
+    {
+     "id": "waterfall2",
+     "type": "waterfall",
+     "slot": 2,
+     "rot": 1,
+     "fixed": true
+    },
+    {
+     "id": "village1",
+     "type": "village",
+     "slot": 7,
+     "rot": 0,
+     "fixed": true
+    },
+    {
+     "id": "waterfall3",
+     "type": "waterfall",
+     "slot": 8,
+     "rot": 0,
+     "fixed": true
+    },
+    {
+     "id": "watermill2",
+     "type": "watermill",
+     "slot": 5,
+     "rot": 3
+    },
+    {
+     "id": "waterfall4",
+     "type": "waterfall",
+     "slot": 4,
+     "rot": 1,
+     "fixed": true
+    }
+   ],
+   "required": [
+    {
+     "kind": "activate",
+     "type": "village"
+    }
+   ],
+   "optional": [
+    {
+     "kind": "harmony"
+    },
+    {
+     "kind": "par"
+    }
+   ],
+   "par": 7,
+   "solutionCount": 1,
+   "stateCount": 15360
+  },
+  {
+   "id": "lavafields",
+   "title": "Lava Fields",
+   "story": "Melt the glacier for the farm, keep every green thing clear of the vents.",
+   "difficulty": 3,
+   "hazards": true,
+   "slots": [
+    {
+     "id": 0,
+     "x": 0,
+     "z": 0,
+     "level": 0
+    },
+    {
+     "id": 1,
+     "x": 1,
+     "z": 0,
+     "level": 0
+    },
+    {
+     "id": 2,
+     "x": 2,
+     "z": 0,
+     "level": 0
+    },
+    {
+     "id": 3,
+     "x": 3,
+     "z": 0,
+     "level": 0
+    },
+    {
+     "id": 4,
+     "x": 0,
+     "z": 1,
+     "level": 0
+    },
+    {
+     "id": 5,
+     "x": 1,
+     "z": 1,
+     "level": 0
+    },
+    {
+     "id": 6,
+     "x": 2,
+     "z": 1,
+     "level": 0
+    },
+    {
+     "id": 7,
+     "x": 3,
+     "z": 1,
+     "level": 0
+    },
+    {
+     "id": 8,
+     "x": 0,
+     "z": 2,
+     "level": 0
+    }
+   ],
+   "islands": [
+    {
+     "id": "volcano1",
+     "type": "volcano",
+     "slot": 5,
+     "rot": 0,
+     "fixed": true
+    },
+    {
+     "id": "frozen1",
+     "type": "frozen",
+     "slot": 4,
+     "rot": 0
+    },
+    {
+     "id": "farmland1",
+     "type": "farmland",
+     "slot": 1,
+     "rot": 1
+    },
+    {
+     "id": "waterfall1",
+     "type": "waterfall",
+     "slot": 0,
+     "rot": 0,
+     "fixed": true
+    },
+    {
+     "id": "watermill1",
+     "type": "watermill",
+     "slot": 7,
+     "rot": 1
+    },
+    {
+     "id": "desert1",
+     "type": "desert",
+     "slot": 6,
+     "rot": 1
+    },
+    {
+     "id": "forest1",
+     "type": "forest",
+     "slot": 2,
+     "rot": 0,
+     "fixed": true
+    }
+   ],
+   "required": [
+    {
+     "kind": "activate",
+     "type": "farmland"
+    },
+    {
+     "kind": "activate",
+     "type": "desert"
+    },
+    {
+     "kind": "noScorch"
+    }
+   ],
+   "optional": [
+    {
+     "kind": "par"
+    }
+   ],
+   "par": 4,
+   "solutionCount": 14,
+   "stateCount": 92160
+  }
+ ]
+}

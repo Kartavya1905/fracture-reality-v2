@@ -1,0 +1,7 @@
+node_modules
+.DS_Store
+dist
+.env*.blend1
+assets/previews/_sheet.png
+test-results
+playwright-report

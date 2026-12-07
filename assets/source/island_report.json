@@ -1,0 +1,277 @@
+{
+ "crystal": {
+  "bytes": 247352,
+  "materials": [
+   "amethyst",
+   "amethyst_pale",
+   "basalt",
+   "bronze",
+   "energy",
+   "ring_crystal",
+   "ring_electricity",
+   "ring_relay",
+   "socket",
+   "stone",
+   "violet_soil",
+   "violet_stone"
+  ],
+  "nodes": [
+   "float_spin_crystal",
+   "glow_channels",
+   "glow_crystals",
+   "glow_emitter",
+   "glow_ring",
+   "glow_runes",
+   "port_N_out_crystal",
+   "port_S_in_electricity",
+   "port_W_in_relay",
+   "static"
+  ],
+  "triangles": 4150
+ },
+ "desert": {
+  "bytes": 259348,
+  "materials": [
+   "bark",
+   "bronze",
+   "leaf",
+   "leaf_olive",
+   "mineral",
+   "mineral_gold",
+   "ring_minerals",
+   "ring_water",
+   "sand",
+   "sand_dark",
+   "sand_deep",
+   "sandstone",
+   "sandstone_dark",
+   "socket",
+   "water"
+  ],
+  "nodes": [
+   "glow_minerals",
+   "grow_palms",
+   "port_E_out_minerals",
+   "port_W_in_water",
+   "static",
+   "water_irrigation",
+   "water_oasis"
+  ],
+  "triangles": 4944
+ },
+ "farmland": {
+  "bytes": 342228,
+  "materials": [
+   "bronze",
+   "cloth",
+   "crop",
+   "crop_gold",
+   "grass",
+   "hay",
+   "path",
+   "plank",
+   "ring_food",
+   "ring_water",
+   "socket",
+   "soil",
+   "soil_light",
+   "stone_dark",
+   "water",
+   "wood",
+   "wood_dark"
+  ],
+  "nodes": [
+   "grow_crops",
+   "port_E_out_food",
+   "port_N_in_water",
+   "port_S_out_water",
+   "static",
+   "water_irrigation"
+  ],
+  "triangles": 6272
+ },
+ "forest": {
+  "bytes": 249420,
+  "materials": [
+   "bark",
+   "bronze",
+   "grass",
+   "leaf",
+   "leaf_dark",
+   "leaf_olive",
+   "path",
+   "pine",
+   "ring_timber",
+   "ring_water",
+   "slate",
+   "socket",
+   "soil",
+   "soil_light",
+   "stone",
+   "stone_dark",
+   "water",
+   "wood"
+  ],
+  "nodes": [
+   "grow_trees",
+   "port_E_out_water",
+   "port_S_out_timber",
+   "port_W_in_water",
+   "static",
+   "water_channel"
+  ],
+  "triangles": 4892
+ },
+ "frozen": {
+  "bytes": 248172,
+  "materials": [
+   "bronze",
+   "copper",
+   "glacier",
+   "ice",
+   "ice_deep",
+   "ring_heat",
+   "ring_water",
+   "snow",
+   "socket",
+   "stone_dark",
+   "water"
+  ],
+  "nodes": [
+   "glow_thermal",
+   "ice_outlet",
+   "ice_reservoir",
+   "port_E_out_water",
+   "port_W_in_heat",
+   "static",
+   "water_melt",
+   "water_outlet"
+  ],
+  "triangles": 4592
+ },
+ "village": {
+  "bytes": 269144,
+  "materials": [
+   "awn0",
+   "awn1",
+   "awn2",
+   "awn3",
+   "bronze",
+   "cloth",
+   "cobble",
+   "cobble_dark",
+   "iron",
+   "ring_electricity",
+   "ring_food",
+   "ring_timber",
+   "ring_water",
+   "sandstone",
+   "sandstone_dark",
+   "socket",
+   "stone",
+   "stone_dark",
+   "terracotta",
+   "water",
+   "window",
+   "wood"
+  ],
+  "nodes": [
+   "glow_windows",
+   "grow_market",
+   "port_E_in_food",
+   "port_N_in_electricity",
+   "port_S_in_timber",
+   "port_W_in_water",
+   "spin_y_clockhand",
+   "static",
+   "water_fountain"
+  ],
+  "triangles": 4608
+ },
+ "volcano": {
+  "bytes": 225960,
+  "materials": [
+   "basalt",
+   "basalt_light",
+   "bronze",
+   "copper",
+   "ember",
+   "lava",
+   "ring_heat",
+   "socket"
+  ],
+  "nodes": [
+   "lava_fissures",
+   "lava_flows",
+   "port_E_out_heat",
+   "port_W_out_heat",
+   "static"
+  ],
+  "triangles": 4088
+ },
+ "waterfall": {
+  "bytes": 297148,
+  "materials": [
+   "bronze",
+   "clay",
+   "foam",
+   "grass",
+   "moss",
+   "ring_water",
+   "sand_dark",
+   "slate",
+   "socket",
+   "stone",
+   "stone_dark",
+   "water"
+  ],
+  "nodes": [
+   "float_splash",
+   "port_D_out_water",
+   "port_S_out_water",
+   "static",
+   "water_down",
+   "water_fall",
+   "water_outlet",
+   "water_pool",
+   "water_reservoir"
+  ],
+  "triangles": 5544
+ },
+ "watermill": {
+  "bytes": 311228,
+  "materials": [
+   "bronze",
+   "clay",
+   "cloth",
+   "cobble",
+   "copper",
+   "grass",
+   "iron",
+   "leaf_olive",
+   "plank",
+   "ring_electricity",
+   "ring_water",
+   "socket",
+   "soil",
+   "stone",
+   "stone_dark",
+   "water",
+   "window",
+   "wood",
+   "wood_dark"
+  ],
+  "nodes": [
+   "glow_generator",
+   "port_E_out_electricity",
+   "port_N_in_water",
+   "port_S_out_water",
+   "spin_x_gear1",
+   "spin_x_gear2",
+   "spin_x_wheel",
+   "static",
+   "water_channel"
+  ],
+  "triangles": 5686
+ }
+}
