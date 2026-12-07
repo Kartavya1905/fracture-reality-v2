@@ -158,6 +158,11 @@ export class IslandView {
   /** 1 = solid; lower while this island hides a lower tier from the camera (see World.updateOcclusion). */
   fadeTarget = 1;
   private fade = 1;
+  /** Climate from the reality's law: 1 normal, < 1 cooled (vents crust over), > 1 overheated (vents roar). */
+  private heat = 1;
+  private heatTarget = 1;
+  /** A frozen spring: its water stands still as ice instead of flowing. */
+  private frozen = false;
   private ghost = false;
   private tilt = new THREE.Vector2();
   private lastPos = new THREE.Vector3();
@@ -345,18 +350,20 @@ export class IslandView {
 
     const on = this.active;
     const e = this.restore;
+    this.heat += (this.heatTarget - this.heat) * (rm ? 1 : 1 - Math.exp(-dt * 2));
     for (const w of this.anim.water) {
       const m = w.material as THREE.MeshStandardMaterial;
-      const target = (on ? 0.88 : 0) * this.fade;
+      const target = (this.frozen ? 0.95 : on ? 0.88 : 0) * this.fade;
       m.opacity += (target - m.opacity) * k;
       w.visible = m.opacity > 0.02;
-      if (m.map && !rm) m.map.offset.y = (t * 0.45) % 1;
+      if (m.map && !rm && !this.frozen) m.map.offset.y = (t * 0.45) % 1;
       if (w.name === 'water_fall' || w.name === 'water_down') w.scale.y = Math.max(0.01, Math.min(1, m.opacity / (0.88 * Math.max(this.fade, 0.05))));
     }
     for (const s of this.anim.spin) if (on && !rm) s.obj.rotateOnAxis(s.axis, dt * s.speed);
     for (const g of this.anim.grow) g.scale.y += ((on ? 1 : 0.22) - g.scale.y) * (rm ? 1 : 1 - Math.exp(-dt * 1.8));
     for (const g of this.anim.glow) g.mat.emissiveIntensity += ((on ? g.on : g.off) - g.mat.emissiveIntensity) * k;
-    for (const l of this.anim.lava) l.emissiveIntensity = (3.5 + (rm ? 0 : Math.sin(t * 2.3 + this.bobPhase) * 1.2)) * (0.35 + 0.65 * e);
+    const hz = this.heat;
+    for (const l of this.anim.lava) l.emissiveIntensity = (3.5 + (rm ? 0 : Math.sin(t * (2.3 + hz * 2) + this.bobPhase) * 1.2 * hz)) * (0.35 + 0.65 * e) * hz;
     for (const f of this.anim.float) {
       const amp = on && !rm ? 1 : 0;
       f.obj.position.y = f.base.y + Math.sin(t * 1.6) * 0.18 * amp;
@@ -367,6 +374,20 @@ export class IslandView {
       const target = (on ? 0 : 1) * this.fade;
       m.opacity += (target - m.opacity) * (rm ? 1 : 1 - Math.exp(-dt * (this.fade < 1 ? 8 : 1.2)));
       ice.visible = m.opacity > 0.02;
+    }
+  }
+
+  /** What the reality's law does to this island right now (see World.setClimate). */
+  setClimate(frozen: boolean, heat: number) {
+    this.heatTarget = heat;
+    if (frozen === this.frozen) return;
+    this.frozen = frozen;
+    for (const w of this.anim.water) {
+      const m = w.material as THREE.MeshStandardMaterial;
+      m.color.set(frozen ? '#e9f7ff' : '#ffffff');
+      m.emissive.set(frozen ? '#9fd8ff' : '#1aa6d6');
+      m.emissiveIntensity = frozen ? 0.5 : 0.35;
+      m.roughness = frozen ? 0.35 : 0.1;
     }
   }
 

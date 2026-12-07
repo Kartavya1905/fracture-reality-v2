@@ -11,9 +11,9 @@ import { initialState, simulate } from '../src/shared/engine/sim';
 import { solve } from '../src/shared/engine/solver';
 import type { PuzzleDef } from '../src/shared/engine/types';
 import { realityUnlocked, starsFor } from '../src/shared/progression';
-import { REALITIES, REALITY_CHAPTERS, REALITY_DAILY, REALITY_EVERY, dailyPuzzle, worldNumber, type Level } from '../src/shared/puzzles/daily';
+import { REALITIES, REALITY_CHAPTERS, REALITY_DAILY, REALITY_EVERY, REALITY_FROM, SIGNATURE, dailyPuzzle, worldNumber, type Level } from '../src/shared/puzzles/daily';
 
-const all: Level[] = [...REALITIES, ...REALITY_DAILY];
+const all: Level[] = [...REALITIES, ...REALITY_DAILY, SIGNATURE];
 const FEATURE: Record<number, string> = { 2: 'thermal', 3: 'gravity', 5: 'rewind', 6: 'link' };
 
 describe('parallel realities content', () => {
@@ -66,15 +66,47 @@ describe('parallel realities content', () => {
     }
   });
 
-  it('every REALITY_EVERY-th daily world is an advanced two-reality puzzle', () => {
-    const day = '2026-12-08';
-    expect(worldNumber(day) % REALITY_EVERY).toBe(0);
-    expect(dailyPuzzle(day).realities?.length).toBe(2);
-    expect(dailyPuzzle('2026-12-07').realities).toBeUndefined();
+  it('before REALITY_FROM every REALITY_EVERY-th world was two-reality; from then on realities lead every day', () => {
+    expect(dailyPuzzle('2026-12-04').realities?.length).toBe(2); // world 4
+    expect(dailyPuzzle('2026-12-07').realities).toBeUndefined(); // world 7, classic (history unchanged)
+    expect(worldNumber('2026-12-08')).toBe(REALITY_FROM);
+    expect(REALITY_EVERY).toBe(4);
+    expect(REALITY_DAILY.length).toBeGreaterThanOrEqual(14);
+    // Fourteen consecutive worlds from world 8: all two-reality, all different (no repeats inside the cycle).
+    const ids = Array.from({ length: 14 }, (_, k) => dailyPuzzle(new Date(Date.UTC(2026, 11, 8 + k)).toISOString().slice(0, 10)));
+    expect(ids.every((p) => p.realities?.length === 2)).toBe(true);
+    expect(new Set(ids.map((p) => p.id)).size).toBe(14);
+    // Deterministic: the same day gives the same world.
+    expect(dailyPuzzle('2026-12-20').id).toBe(dailyPuzzle('2026-12-20').id);
   });
+
+  it('the signature challenge proves the Butterfly Paradox (solver)', () => {
+    const start = initialState(SIGNATURE);
+    expect(SIGNATURE.paradox).toBe(true);
+    const end = simulate(SIGNATURE, replay(SIGNATURE, start, SIGNATURE.solution), SIGNATURE.solution.length, SIGNATURE.par);
+    expect(end.solved && end.objectives.optional.every(Boolean)).toBe(true); // 3 stars at par
+    expect(solve(SIGNATURE, start).par).toBe(SIGNATURE.par);
+    const none = (p: Level) => {
+      const r = solve(p, start, { maxNodes: 200_000 });
+      return r.par < 0 && r.exhausted;
+    };
+    expect(none({ ...SIGNATURE, powers: {} })).toBe(true); // Thermal Inversion required
+    expect(none({ ...SIGNATURE, rifts: [] })).toBe(true); // the cross-reality transfer is required
+    expect(none({ ...SIGNATURE, paradox: false })).toBe(true); // the displaced heat is required
+    const harmless = { ...SIGNATURE, islands: SIGNATURE.islands.filter((i) => i.id !== 'frost-vent') };
+    expect(solve(harmless, initialState(harmless)).par).toBeLessThan(SIGNATURE.par); // and its harm costs a move
+  }, 60_000);
 });
 
 describe('parallel realities server rules', () => {
+  it('the signature challenge is open to a brand-new player and saved by the server', async () => {
+    expect(realityUnlocked(SIGNATURE.id, new Set())).toBe(true);
+    const store = new MemoryStore();
+    const res = await completeLevel(store, 'new', 'newcomer', 'realities', SIGNATURE.id, SIGNATURE.solution);
+    expect(res.stars).toBe(3);
+    expect((await getProfile(store, 'new')).levels[SIGNATURE.id]?.stars).toBe(3);
+  });
+
   it('gates chapters: 3 of 4 opens the next', () => {
     expect(realityUnlocked('r1-1', new Set())).toBe(true);
     expect(realityUnlocked('r1-2', new Set())).toBe(false);

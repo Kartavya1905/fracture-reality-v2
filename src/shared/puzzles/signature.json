@@ -1,0 +1,171 @@
+{
+ "id": "rs-1",
+ "title": "The Divided Kingdom",
+ "story": "One kingdom, fractured in two. Ember burns without water; Frost holds water it cannot use.",
+ "difficulty": 2,
+ "hazards": false,
+ "slots": [
+  {
+   "id": 0,
+   "x": 0,
+   "z": 0,
+   "level": 0,
+   "r": 0
+  },
+  {
+   "id": 1,
+   "x": 1,
+   "z": 0,
+   "level": 0,
+   "r": 0
+  },
+  {
+   "id": 2,
+   "x": 0,
+   "z": 1,
+   "level": 0,
+   "r": 0
+  },
+  {
+   "id": 3,
+   "x": 1,
+   "z": 1,
+   "level": 0,
+   "r": 0
+  },
+  {
+   "id": 20,
+   "x": 0,
+   "z": 0,
+   "level": 0,
+   "r": 1
+  },
+  {
+   "id": 21,
+   "x": 1,
+   "z": 0,
+   "level": 0,
+   "r": 1
+  },
+  {
+   "id": 22,
+   "x": 0,
+   "z": 1,
+   "level": 0,
+   "r": 1
+  },
+  {
+   "id": 23,
+   "x": 1,
+   "z": 1,
+   "level": 0,
+   "r": 1
+  }
+ ],
+ "islands": [
+  {
+   "id": "ember-vent",
+   "type": "volcano",
+   "slot": 1,
+   "rot": 0,
+   "fixed": true
+  },
+  {
+   "id": "ember-farm",
+   "type": "farmland",
+   "slot": 3,
+   "rot": 1
+  },
+  {
+   "id": "frost-spring",
+   "type": "waterfall",
+   "slot": 20,
+   "rot": 0,
+   "fixed": true
+  },
+  {
+   "id": "frost-forest",
+   "type": "forest",
+   "slot": 21,
+   "rot": 0
+  },
+  {
+   "id": "frost-vent",
+   "type": "volcano",
+   "slot": 23,
+   "rot": 2
+  }
+ ],
+ "required": [
+  {
+   "kind": "harmony"
+  },
+  {
+   "kind": "noScorch"
+  }
+ ],
+ "optional": [
+  {
+   "kind": "par"
+  }
+ ],
+ "realities": [
+  {
+   "law": "infernal"
+  },
+  {
+   "law": "cryo"
+  }
+ ],
+ "rifts": [
+  {
+   "a": 22,
+   "sa": 2,
+   "b": 0,
+   "sb": 0
+  }
+ ],
+ "powers": {
+  "thermal": 1
+ },
+ "paradox": true,
+ "chapter": 0,
+ "teach": "Heat cannot be destroyed, only moved. Cool one world (T) and the heat lands in the other: its frozen springs thaw, but its vents wake.",
+ "secrets": [
+  "obsidian-garden",
+  "world-harmony"
+ ],
+ "par": 6,
+ "exact": true,
+ "solution": [
+  {
+   "t": "rot",
+   "s": 3,
+   "ccw": true
+  },
+  {
+   "t": "rot",
+   "s": 21
+  },
+  {
+   "t": "rot",
+   "s": 23
+  },
+  {
+   "t": "thermal",
+   "r": 0
+  },
+  {
+   "t": "swap",
+   "a": 3,
+   "b": 0
+  },
+  {
+   "t": "swap",
+   "a": 21,
+   "b": 22
+  }
+ ],
+ "solutionCount": -1,
+ "stateCount": 1355
+}

@@ -40,6 +40,7 @@ export function levelUnlocked(id: string, done: ReadonlySet<string>): boolean {
  * previous one is done; a chapter opens after 3 of the previous chapter's 4.
  */
 export function realityUnlocked(id: string, done: ReadonlySet<string>): boolean {
+  if (/^rs-\d+$/.test(id)) return true; // the signature challenge is open to everyone
   const m = /^r(\d)-(\d+)$/.exec(id);
   if (!m) return /^rd-\d+$/.test(id);
   const c = Number(m[1]);

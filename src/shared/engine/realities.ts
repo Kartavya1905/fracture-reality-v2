@@ -58,20 +58,32 @@ export const lawOf = (p: PuzzleDef, r: number): RealityLaw => p.realities?.[r]?.
 export const isMulti = (p: PuzzleDef) => realityCount(p) > 1;
 
 /** The effective law of reality r once the player's gravity flips and thermal inversions are applied. */
-export function effectiveLaw(p: PuzzleDef, state: BoardState, r: number): LawSpec & { cooled: boolean; flipped: boolean; baseHazards: boolean } {
+export function effectiveLaw(
+  p: PuzzleDef,
+  state: BoardState,
+  r: number
+): LawSpec & { cooled: boolean; flipped: boolean; baseHazards: boolean; overheated: boolean } {
   const base = LAWS[lawOf(p, r)];
   const flipped = !!((state.grav ?? 0) & (1 << r));
-  const cooled = !!((state.cool ?? 0) & (1 << r));
+  const cool = state.cool ?? 0;
+  const cooled = !!(cool & (1 << r));
+  // Butterfly Paradox: heat removed from a cooled reality lands in every reality that is not cooled.
+  const overheated = !!p.paradox && !cooled && (cool & ~(1 << r)) !== 0;
   return {
     ...base,
     gravity: (flipped ? -base.gravity : base.gravity) as 1 | -1,
-    hazards: cooled ? COOLED.hazards : base.hazards,
-    waterfall: cooled && COOLED.endsDrought ? Math.max(0, base.waterfall) : base.waterfall,
+    hazards: cooled ? COOLED.hazards : base.hazards || overheated,
+    waterfall: cooled && COOLED.endsDrought ? Math.max(0, base.waterfall) : base.waterfall - (overheated ? OVERHEAT.drought : 0),
+    frozenSprings: base.frozenSprings && !overheated,
     cooled,
     flipped,
     baseHazards: base.hazards,
+    overheated,
   };
 }
+
+/** What displaced heat does to a reality that is not cooled (Butterfly Paradox levels only). */
+export const OVERHEAT = { drought: 1 } as const;
 
 /** Charges left for a power. */
 export const chargesLeft = (p: PuzzleDef, state: BoardState, power: Power) => (p.powers?.[power] ?? 0) - (state.used?.[power] ?? 0);

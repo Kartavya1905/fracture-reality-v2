@@ -21,7 +21,7 @@ import {
   type Variant,
   type WorldPiece,
 } from '../../shared/progression';
-import { ARCHITECT, CAMPAIGN, REALITIES, SURVIVAL, dailyPuzzle, type Level } from '../../shared/puzzles/daily';
+import { ARCHITECT, CAMPAIGN, REALITIES, SIGNATURE, SURVIVAL, dailyPuzzle, type Level } from '../../shared/puzzles/daily';
 import { GameError, SCHEMA, type Store } from './game';
 import type { CommunityEntry, CommunityMeta, Discovery, LevelKind, LevelRecord, LevelResult, Profile } from '../../shared/api';
 export type { LevelKind } from '../../shared/api';
@@ -47,7 +47,7 @@ const k = {
 export const MODE_KEYS = k;
 export const COMMUNITY_DAILY_QUOTA = 5;
 
-const SETS: Record<LevelKind, readonly Level[]> = { campaign: CAMPAIGN, architect: ARCHITECT, survival: SURVIVAL, realities: REALITIES };
+const SETS: Record<LevelKind, readonly Level[]> = { campaign: CAMPAIGN, architect: ARCHITECT, survival: SURVIVAL, realities: [SIGNATURE, ...REALITIES] };
 const prefix: Record<LevelKind, string> = { campaign: 'c', architect: 'a', survival: 's', realities: 'r' };
 
 async function records(store: Store, userId: string): Promise<Record<string, LevelRecord>> {

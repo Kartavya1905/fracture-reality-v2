@@ -1134,3 +1134,67 @@ body.reality-sky {
     bottom: calc(132px + var(--safe-b));
   }
 }
+
+/* ── V2 flagship: the signature challenge and reality-daily cards (ember-to-frost, the two worlds of the fracture) ── */
+.home .daily.signature {
+  border-color: rgba(183, 140, 255, 0.75);
+  background:
+    linear-gradient(100deg, rgba(255, 106, 43, 0.28), rgba(13, 24, 44, 0.2) 45%, rgba(13, 24, 44, 0.2) 55%, rgba(143, 216, 255, 0.28)),
+    linear-gradient(160deg, rgba(183, 140, 255, 0.22), rgba(13, 24, 44, 0.94) 65%);
+  margin-bottom: 10px;
+}
+.home .daily.signature .eyebrow {
+  color: #d9b8ff;
+}
+.home .daily.signature .go {
+  background: linear-gradient(90deg, #ff8a3a, #b78cff 50%, #8fd8ff);
+}
+.home .daily + .daily {
+  margin-top: 0;
+}
+
+/* Forecast: a power's consequences in every world, before it is used. */
+.forecast {
+  display: grid;
+  gap: 8px;
+  text-align: left;
+}
+.forecast .fc-opt {
+  display: grid;
+  gap: 4px;
+  text-align: left;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--law, #b78cff);
+  background: rgba(10, 16, 32, 0.82);
+  color: var(--ink);
+  cursor: pointer;
+  font: inherit;
+}
+.forecast .fc-opt:hover,
+.forecast .fc-opt:focus-visible {
+  background: rgba(40, 30, 70, 0.9);
+  outline: 2px solid var(--law, #b78cff);
+}
+.forecast .fc-opt[disabled] {
+  opacity: 0.5;
+  cursor: default;
+}
+.forecast ul {
+  margin: 0;
+  padding-left: 16px;
+  font-size: 13px;
+}
+.forecast em {
+  color: #ffb07a;
+  font-style: normal;
+}
+.forecast .up {
+  color: #8ef0a8;
+}
+.forecast .down {
+  color: #ff8f7a;
+}
+.forecast .fc-cancel {
+  justify-self: center;
+}

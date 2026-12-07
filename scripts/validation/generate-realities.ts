@@ -174,7 +174,7 @@ const TITLES = [
   ['Borrowed Time', 'The Crumbling Hour', 'Second Chance', 'Last Turn'],
   ['The Multiverse', 'Prism of Worlds', 'Every Law at Once', 'World Harmony'],
 ];
-const DAILY_TITLES = ['Rift Dawn', 'Frostfire Gate', 'Inverted Delta', 'Twin Tides', 'The Long Clock', 'Prism Crossing', 'Starfall Weir'];
+const DAILY_TITLES = ['Rift Dawn', 'Frostfire Gate', 'Inverted Delta', 'Twin Tides', 'The Long Clock', 'Prism Crossing', 'Starfall Weir', 'Ember Locks', 'Glass Meridian', 'Moonwell Drift', 'Ashen Twins', 'Clockwork Thaw', 'Violet Fault', 'Mirrored Mire'];
 
 // ── World geometry ──────────────────────────────────────────────────────────
 function grid(r: number, w: number, h: number, tiers: boolean, rr: R): Slot[] {
@@ -474,7 +474,7 @@ if (merge) {
   log('daily realities');
   const days = process.env.DAYS_LIST ? process.env.DAYS_LIST.split(',').map(Number) : DAILY_TITLES.map((_, i) => i);
   for (const d of days) {
-    const ch = CHAPTERS[[1, 2, 3, 4, 5, 2, 5][d]!]!;
+    const ch = CHAPTERS[[1, 2, 3, 4, 5, 2, 5, 1, 3, 4, 2, 5, 3, 4][d]!]!;
     const spec: Spec = { ...ch.spec, scramble: [ch.spec.scramble[0] + 1, ch.spec.scramble[1] + 1], par: [Math.max(4, ch.spec.par[0]), ch.spec.par[1] + 1], difficulty: 4 };
     let made: Built | null = null;
     for (let s = Number(process.env.SEED_FROM ?? 0); s < 30 + Number(process.env.SEED_FROM ?? 0) && !made; s++) {

@@ -1,12 +1,12 @@
 import { navigateTo, showShareSheet, showToast } from '@devvit/web/client';
 import type { ArchiveResponse, CommunityEntry, CompleteResponse, InitResponse, LevelKind, LevelRecord, LevelResult, Profile } from '../../shared/api';
 import { ISLANDS, ISLAND_TYPES, SIDE_NAME, SIDE_VEC } from '../../shared/engine/islands';
-import { decodeState, timeOf } from '../../shared/engine/moves';
+import { applyMove, decodeState, timeOf } from '../../shared/engine/moves';
 import { BONUS_SLACK, utcDay } from '../../shared/engine/score';
-import { crumbledSlots, lastEvent } from '../../shared/engine/sim';
+import { crumbledSlots, lastEvent, simulate } from '../../shared/engine/sim';
 import type { DiscoveryId, Env, GeneratedPuzzle, IslandType, Move, Objective, PortSide, Power, SimResult } from '../../shared/engine/types';
 import { VARIANTS, architectStars, levelUnlocked, realityUnlocked, starsFor, unlockedFragments, unlockedVariants, type Variant, type WorldPiece } from '../../shared/progression';
-import { ARCHITECT, CAMPAIGN, CHAPTERS, REALITIES, REALITY_CHAPTERS, SURVIVAL, TUTORIAL_PUZZLE, dailyPuzzle, worldNumber, type Level } from '../../shared/puzzles/daily';
+import { ARCHITECT, CAMPAIGN, CHAPTERS, REALITIES, REALITY_CHAPTERS, SIGNATURE, SURVIVAL, TUTORIAL_PUZZLE, dailyPuzzle, worldNumber, type Level } from '../../shared/puzzles/daily';
 import { World } from '../rendering/world';
 import { RES_LABEL, iconImg } from '../ui/icons';
 import { ApiError, api } from './api';
@@ -274,9 +274,10 @@ function load(puzzle: GeneratedPuzzle, saved: Move[] = []) {
   linkMode = false;
   vision = 'normal';
   seenSecrets = new Set(ctl.sim.secrets ?? []);
-  setReality(isMulti(puzzle) ? 0 : null, true);
+  setReality(null, true); // both worlds in view: one fractured universe, not two boards
   world.setVision('normal', ctl.sim);
   world.applySim(ctl.sim);
+  applyClimate();
   audio.load(puzzle, world);
   audio.applySim(ctl.sim, new Map(), { instant: true });
   audio.setScene('play');
@@ -318,18 +319,27 @@ function showHome() {
   const chapterDone = (c: number) => CAMPAIGN.filter((l) => l.chapter === c && profile.levels[l.id]).length;
   const campaignDone = CAMPAIGN.filter((l) => profile.levels[l.id]).length;
   const h = $('home');
+  const sigDone = !!profile.levels[SIGNATURE.id];
+  const signature = `<button class="daily signature" id="h-signature">
+      <span class="eyebrow">Signature challenge · two realities</span>
+      <b>${escapeHtml(SIGNATURE.title)}</b>
+      <span class="meta">${sigDone ? `Restored · ${'★'.repeat(profile.levels[SIGNATURE.id]!.stars)}` : 'Heal two worlds at once. Every change echoes across the fracture.'}</span>
+      <span class="go">${sigDone ? 'Replay' : 'Play'}</span>
+    </button>`;
+  const realityDaily = isMulti(init.puzzle);
   h.innerHTML = `<div class="home-card">
     <div class="mark">FRACTURE</div>
-    <div class="tagline">Rebuild reality, one world a day.</div>
-    <button class="daily" id="h-daily">
-      <span class="eyebrow">Daily Fracture · World #${init.world}</span>
+    <div class="tagline">Two realities. One fractured universe. A new world every day.</div>
+    ${sigDone ? '' : signature}
+    <button class="daily${realityDaily ? ' signature' : ''}" id="h-daily">
+      <span class="eyebrow">Daily Fracture · World #${init.world}${realityDaily ? ' · two realities' : ' · classic'}</span>
       <b>${escapeHtml(init.puzzle.title)}</b>
       <span class="meta">${status}${p.streak ? ` · ${p.streak}-day streak` : ''}</span>
       <span class="go">${p.completed ? 'Replay' : p.saved.length ? 'Continue' : 'Play'}</span>
     </button>
     <div class="home-grid">
-      <button id="h-realities" class="realities-cta"><b>Parallel Realities</b><span>${REALITIES.filter((l) => profile.levels[l.id]).length}/${REALITIES.length} · ${(profile.secrets ?? []).length}/6 secrets</span></button>
-      <button id="h-campaign"><b>Campaign</b><span>${campaignDone}/60 · ${profile.campaignStars}★</span></button>
+      <button id="h-realities" class="realities-cta"><b>Parallel Realities</b><span>${REALITIES.filter((l) => profile.levels[l.id]).length}/${REALITIES.length} levels · ${(profile.secrets ?? []).length}/6 secrets</span></button>
+      <button id="h-campaign"><b>Classic Fracture</b><span>${campaignDone}/60 · ${profile.campaignStars}★</span></button>
       <button id="h-challenges"><b>Challenges</b><span>Architect · Survival</span></button>
       <button id="h-world"><b>My World</b><span>${profile.world.length} placed · Sandbox</span></button>
       <button id="h-community"><b>Community</b><span>Play &amp; create</span></button>
@@ -340,6 +350,10 @@ function showHome() {
   void chapterDone;
   h.hidden = false;
   $('h-daily').onclick = () => startDaily();
+  const sig = document.getElementById('h-signature');
+  if (sig) sig.onclick = () => startLevel('realities', SIGNATURE);
+  if (sigDone) $('h-realities').insertAdjacentHTML('beforebegin', `<button id="h-signature2"><b>${escapeHtml(SIGNATURE.title)}</b><span>Signature · replay</span></button>`);
+  document.getElementById('h-signature2')?.addEventListener('click', () => startLevel('realities', SIGNATURE));
   $('h-campaign').onclick = () => showCampaign();
   $('h-realities').onclick = () => showRealities();
   $('h-challenges').onclick = () => showChallenges();
@@ -529,7 +543,9 @@ function startLevel(kind: LevelKind, l: Level) {
       ? `<b>Architect.</b> ${escapeHtml(l.story)} Prosperity counts every living island (villages most). Press <b>Finish</b> when you are happy.`
       : kind === 'survival'
         ? `<b>Survival.</b> ${escapeHtml(l.story)}<br/><small>Amber ground is cracked and will fall; red falls after your next move, taking any island on it.</small>`
-        : `${l.teach ? `<b>New:</b> ${escapeHtml(l.teach)}<br/>` : ''}${escapeHtml(l.story)}${kind === 'realities' ? `<br/><small>${(l.realities ?? []).map((r) => `<b>${LAWS[r.law].name}:</b> ${escapeHtml(LAWS[r.law].rule)}`).join('<br/>')}${powerList(l)}</small>` : ''}`;
+        : kind === 'realities'
+          ? `${l.teach ? `<b>${escapeHtml(l.teach)}</b><br/>` : ''}${escapeHtml(l.story)}<br/><small>Worlds: ${(l.realities ?? []).map((r) => `<b style="color:${LAWS[r.law].color}">${LAWS[r.law].name}</b>`).join(' · ')}.${powerList(l)} Tap a world's chip to read its law.</small>`
+          : `${l.teach ? `<b>New:</b> ${escapeHtml(l.teach)}<br/>` : ''}${escapeHtml(l.story)}`;
   coach(intro);
 }
 
@@ -774,9 +790,9 @@ function usePower(pw: Power) {
   if (!interactive()) return;
   const sel = ctl.selected;
   if (pw === 'gravity' || pw === 'thermal') {
-    const r = activeR ?? (sel !== null ? slotReality(sel) : null);
-    if (r === null) return toast('Choose a reality first: tap its chip, then use the power.');
-    return tryMove({ t: pw, r });
+    // Butterfly levels (and Both view) first show what the power would do in every world, then the player commits.
+    if (ctl.puzzle.paradox || activeR === null) return forecast(pw);
+    return tryMove({ t: pw, r: activeR });
   }
   if (pw === 'rewind') return tryMove({ t: 'rewind' });
   if (pw === 'link') {
@@ -795,6 +811,107 @@ function usePower(pw: Power) {
   setMoveMode(true);
   setReality(n === 2 ? 1 - slotReality(sel) : null);
   toast('Tap a spot in the other reality (an island there swaps places).');
+}
+
+// ---------------------------------------------------------------- consequences across realities
+type Change = { r: number; text: string; good: boolean };
+/** What a move would change, island by island, in every reality: computed by the real simulation. */
+function consequences(m: Move): Change[] | null {
+  if (!ctl.canMove(m)) return null;
+  const p = ctl.puzzle;
+  const next = simulate(p, applyMove(p, ctl.state, m, ctl.moves), ctl.moves + 1, p.par);
+  const out: Change[] = [];
+  p.islands.forEach((isl, i) => {
+    const a = ctl.sim.islands[isl.id];
+    const b = next.islands[isl.id];
+    const slot = p.slots.find((s) => s.id === ctl.state.slot[i]);
+    if (!a || !b || !slot) return;
+    const r = realityOf(slot);
+    const name = ISLANDS[isl.type].name;
+    const water = (st: typeof a) => st.outputs.filter((o) => o.res === 'water').reduce((n, o) => n + o.amount, 0);
+    if (!a.scorched && b.scorched) out.push({ r, text: `${name} burns`, good: false });
+    else if (a.scorched && !b.scorched) out.push({ r, text: `${name} stops burning`, good: true });
+    if (isl.type === 'waterfall' && water(a) === 0 && water(b) > 0) out.push({ r, text: `spring thaws (+${water(b)} water)`, good: true });
+    if (isl.type === 'waterfall' && water(a) > 0 && water(b) === 0) out.push({ r, text: 'spring freezes', good: false });
+    if (isl.type === 'waterfall' && water(a) > 0 && water(b) > 0 && water(b) !== water(a)) out.push({ r, text: `spring ${water(b) > water(a) ? 'grows' : 'weakens'} to ${water(b)} water`, good: water(b) > water(a) });
+    if (!ISLANDS[isl.type].source) {
+      if (!a.active && b.active) out.push({ r, text: `${name} comes alive`, good: true });
+      else if (a.active && !b.active && !b.scorched) out.push({ r, text: `${name} goes dormant`, good: false });
+    }
+  });
+  return out;
+}
+
+/** Choose where a reality power lands, seeing its consequences in both worlds before committing. */
+function forecast(pw: 'thermal' | 'gravity') {
+  const p = ctl.puzzle;
+  const n = p.realities?.length ?? 1;
+  const verb = pw === 'thermal' ? 'Cool' : 'Flip gravity in';
+  const opts = Array.from({ length: n }, (_, r) => {
+    const m: Move = { t: pw, r };
+    const ch = consequences(m);
+    const law = LAWS[lawOf(p, r)];
+    if (!ch) return `<button class="fc-opt" disabled><b>${verb} ${law.name}</b><span>Not available</span></button>`;
+    const lines = Array.from({ length: n }, (_, k) => {
+      const here = ch.filter((c) => c.r === k);
+      const kl = LAWS[lawOf(p, k)];
+      const extra = pw === 'thermal' && p.paradox && k !== r ? ' <em>(the heat lands here)</em>' : '';
+      return `<li><b style="color:${kl.color}">${kl.name}</b>${extra}: ${here.length ? here.map((c) => `<span class="${c.good ? 'up' : 'down'}">${c.good ? '▲' : '▼'} ${escapeHtml(c.text)}</span>`).join(', ') : 'no change'}</li>`;
+    }).join('');
+    return `<button class="fc-opt" data-r="${r}" style="--law:${law.color}"><b>${verb} ${law.name}</b><ul>${lines}</ul></button>`;
+  }).join('');
+  coach(`<div class="forecast"><b>${POWERS[pw].name}</b> · ${chargesLeft(p, ctl.state, pw)} left. What would happen:${opts}<button class="link fc-cancel">Not yet</button></div>`);
+  const c = $('coach');
+  c.querySelectorAll<HTMLButtonElement>('.fc-opt[data-r]').forEach((b) => {
+    const r = Number(b.dataset.r);
+    const preview = () => world.previewLinks(simulate(p, applyMove(p, ctl.state, { t: pw, r }, ctl.moves), ctl.moves + 1, p.par));
+    b.onmouseenter = preview;
+    b.onfocus = preview;
+    b.onclick = () => {
+      coach(null);
+      world.previewLinks(null);
+      tryMove({ t: pw, r });
+    };
+  });
+  c.querySelector<HTMLButtonElement>('.fc-cancel')!.onclick = () => {
+    coach(null);
+    world.previewLinks(null);
+  };
+}
+
+/** The laws made visible: ice on frozen springs, crusted or roaring vents, icy or burning reality plates. */
+function applyClimate() {
+  const p = ctl.puzzle;
+  if (!isMulti(p)) return;
+  const n = p.realities!.length;
+  const laws = Array.from({ length: n }, (_, r) => effectiveLaw(p, ctl.state, r));
+  world.setClimate(
+    laws.map((l) => ({ cooled: l.cooled, overheated: l.overheated })),
+    p.islands.map((isl, i) => {
+      const slot = p.slots.find((s) => s.id === ctl.state.slot[i]);
+      const l = slot ? laws[realityOf(slot)]! : laws[0]!;
+      return { id: isl.id, frozen: isl.type === 'waterfall' && l.frozenSprings, heat: l.cooled ? 0.25 : l.overheated ? 1.9 : 1 };
+    })
+  );
+}
+
+/** Moves that cross the fracture are seen crossing it: displaced heat, phased islands. */
+function crossingEffect(m: Move) {
+  const p = ctl.puzzle;
+  const inReality = (r: number, types: IslandType[]) =>
+    p.islands.filter((isl, i) => types.includes(isl.type) && realityOf(p.slots.find((s) => s.id === ctl.state.slot[i]) ?? { id: -1, x: 0, z: 0, level: 0 }) === r).map((i) => i.id);
+  if (m.t === 'thermal' && p.paradox && (p.realities?.length ?? 1) === 2) {
+    const other = 1 - m.r;
+    const cooled = (ctl.state.cool ?? 0) & (1 << m.r);
+    const [from, to] = cooled ? [m.r, other] : [other, m.r];
+    const src = inReality(from, ['volcano']);
+    const dst = inReality(to, ['volcano', 'waterfall']);
+    world.stream(src.length ? src : inReality(from, ISLAND_TYPES), dst.length ? dst : inReality(to, ISLAND_TYPES), '#ff8a3a');
+    audio.reality(lawOf(p, to));
+  } else if (m.t === 'phase') {
+    const i = ctl.islandAt(m.b);
+    if (i !== undefined) world.stream([m.a], [p.islands[i]!.id], '#c58cff', undefined, 40);
+  }
 }
 
 function onTap(slot: number | null) {
@@ -974,6 +1091,8 @@ function onState(move: Move | null, undo: boolean) {
   }
   redoing = false;
   if (!undo && added.length) audio.connected(added);
+  applyClimate();
+  if (move && !undo) crossingEffect(move);
   const nowActive = new Set(Object.values(ctl.sim.islands).filter((s) => s.active && !s.scorched).map((s) => s.id));
   const restoredNow = [...nowActive].filter((id) => !prevActive.has(id)).length;
   prevActive = nowActive;
@@ -1128,7 +1247,7 @@ function showLevelResult(l: Level, kind: LevelKind, r: LevelResult | null, local
   const firstFrag = r?.newFragments?.[0];
   if (firstFrag) audio.fragment(firstFrag as IslandType);
   // Finishing this level is what opens the next one, whatever the server round trip did.
-  const { next, open: nextOpen } = kind === 'campaign' ? nextLevel(CAMPAIGN, l, profile.levels) : kind === 'realities' ? nextLevel(REALITIES, l, profile.levels) : { next: undefined, open: false };
+  const { next, open: nextOpen } = kind === 'campaign' ? nextLevel(CAMPAIGN, l, profile.levels) : kind === 'realities' ? (l.id === SIGNATURE.id ? { next: REALITIES[0], open: true } : nextLevel(REALITIES, l, profile.levels)) : { next: undefined, open: false };
   const gate = next && !nextOpen ? `<p class="small">${kind === 'realities' ? `Restore 3 of the 4 levels in Chapter ${l.chapter} to open Chapter ${next.chapter}.` : `Restore 7 of the 10 levels in Chapter ${l.chapter} to open Chapter ${next.chapter}.`}</p>` : '';
   const discs = r?.discoveries ?? [];
   if (discs.length) audio.discovery();
@@ -1264,7 +1383,7 @@ function hudLabel(): string {
     case 'survival':
       return `Survival · turn ${ctl.moves}/${lastEvent(ctl.puzzle)}`;
     case 'realities':
-      return `Realities ${level?.id.slice(1) ?? ''}${ctl.puzzle.events?.length ? ` · clock ${timeOf(ctl.state, ctl.moves)}/${lastEvent(ctl.puzzle)}` : ''}`;
+      return `${level?.id === SIGNATURE.id ? 'Signature challenge' : `Realities ${level?.id.slice(1) ?? ''}`}${ctl.puzzle.events?.length ? ` · clock ${timeOf(ctl.state, ctl.moves)}/${lastEvent(ctl.puzzle)}` : ''}`;
     case 'community':
       return `Community · u/${entry?.meta.author ?? ''}`;
     case 'test':
@@ -1813,7 +1932,7 @@ function wireUi() {
     tilt: (deg: number) => world.tiltTo(deg),
     // QA only: opens a reality level directly (the server still enforces gating when a result is saved).
     openReality: (id: string) => {
-      const l = REALITIES.find((x) => x.id === id);
+      const l = [SIGNATURE, ...REALITIES].find((x) => x.id === id);
       if (l) startLevel('realities', l);
     },
   };
@@ -1915,7 +2034,7 @@ async function sharePostcard(l: Level, s: number, secrets: string[]) {
 /** The powers a level grants, with their charges and rules (empty when none). */
 function powerList(p: GeneratedPuzzle): string {
   const list = (Object.entries(p.powers ?? {}) as [Power, number][]).filter(([, n]) => n > 0);
-  return list.map(([pw, n]) => `<br/><b>${POWERS[pw].name} ×${n} (${POWERS[pw].key}):</b> ${escapeHtml(POWERS[pw].rule)}`).join('');
+  return list.length ? ` Powers: ${list.map(([pw, n]) => `<b>${POWERS[pw].name}</b> ×${n} (${POWERS[pw].key})`).join(', ')}.` : '';
 }
 
 function cycleVision() {

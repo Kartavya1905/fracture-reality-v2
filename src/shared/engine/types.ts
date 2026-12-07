@@ -125,6 +125,12 @@ export type PuzzleDef = {
   entangled?: Entanglement[];
   /** Secret discoveries this puzzle advertises (each is solver-validated as reachable). */
   secrets?: DiscoveryId[];
+  /**
+   * Butterfly Paradox (heat is conserved across the fracture): Thermal Inversion pushes the heat it removes into
+   * every reality that is not cooled. Those realities overheat: frozen springs thaw, vents scorch what they face and
+   * waterfalls give 1 less water. Absent: cooling only affects the reality you cool.
+   */
+  paradox?: boolean;
 };
 
 export type GeneratedPuzzle = PuzzleDef & {

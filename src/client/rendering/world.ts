@@ -18,6 +18,8 @@ export type PickHandlers = {
 };
 
 /** Gap between realities laid side by side, in slots. */
+/** Ground direction toward the default camera (fitCamera's reset direction). */
+const STACK_DIR = new THREE.Vector3(0.62, 0, 0.95).normalize();
 const REALITY_GAP = 2.2;
 const ISLAND_TYPES: IslandType[] = ['forest', 'waterfall', 'village', 'desert', 'farmland', 'watermill', 'frozen', 'volcano', 'crystal'];
 
@@ -205,12 +207,20 @@ export class World {
   }
 
   slotPosition(slot: Slot): THREE.Vector3 {
-    return new THREE.Vector3(slot.x * SPACING + (this.realityX[slot.r ?? 0] ?? 0), slot.level * LEVEL_HEIGHT, slot.z * SPACING);
+    const r = slot.r ?? 0;
+    return new THREE.Vector3(slot.x * SPACING + (this.realityX[r] ?? 0), slot.level * LEVEL_HEIGHT, slot.z * SPACING + (this.realityZ[r] ?? 0));
   }
 
   // ── Parallel realities ─────────────────────────────────────────────────
   /** World-space x offset of each reality (they float side by side, the active one framed by the camera). */
   private realityX: number[] = [0];
+  /** On portrait screens two realities stack front to back (z) so a phone shows both at once. */
+  private realityZ: number[] = [0];
+  private stacked = false;
+  private plates: { plate: THREE.Mesh; ring: THREE.Mesh; base: THREE.Color; target: THREE.Color; pulse: number }[] = [];
+  /** The dimensional fracture between two realities: a jagged glowing tear plus a bright core line. */
+  private seam: { ribbon: THREE.Mesh; core: THREE.Line; flash: number } | null = null;
+  private streams: { points: THREE.Points; from: THREE.Vector3[]; to: THREE.Vector3[]; mid: THREE.Vector3; t0: number; dur: number; n: number; onArrive: (() => void) | undefined; arrived: boolean }[] = [];
   private realityBoxes: THREE.Box3[] = [];
   private realityDecor = new THREE.Group();
   private portals: { mesh: THREE.Mesh; ph: number }[] = [];
@@ -224,14 +234,28 @@ export class World {
   private layoutRealities(puzzle: GeneratedPuzzle) {
     const n = Math.max(1, puzzle.realities?.length ?? 1);
     this.realityX = [0];
+    this.realityZ = [0];
+    this.stacked = n === 2 && this.camera.aspect < 0.85;
     let x = 0;
+    let z = 0;
     for (let r = 1; r < n; r++) {
       const prev = puzzle.slots.filter((s) => (s.r ?? 0) === r - 1);
       const cur = puzzle.slots.filter((s) => (s.r ?? 0) === r);
+      if (this.stacked) {
+        // Toward the default camera on the ground: the next reality sits below the previous one on screen.
+        const span = Math.max(...[...prev, ...cur].map((s) => Math.max(Math.abs(s.x), Math.abs(s.z)))) + 1;
+        const step = (span + REALITY_GAP) * SPACING;
+        x += STACK_DIR.x * step;
+        z += STACK_DIR.z * step;
+        this.realityX.push(x);
+        this.realityZ.push(z);
+        continue;
+      }
       const maxPrev = Math.max(0, ...prev.map((s) => s.x));
       const minCur = Math.min(0, ...cur.map((s) => s.x));
       x += (maxPrev - minCur + 1 + REALITY_GAP) * SPACING;
       this.realityX.push(x);
+      this.realityZ.push(0);
     }
   }
 
@@ -247,6 +271,10 @@ export class World {
     this.portals = [];
     this.twins = [];
     this.realityBoxes = [];
+    this.plates = [];
+    this.seam = null;
+    for (const st of this.streams) this.scene.remove(st.points);
+    this.streams = [];
     const n = puzzle.realities?.length ?? 1;
     if (n < 2) return;
     for (let r = 0; r < n; r++) {
@@ -274,7 +302,10 @@ export class World {
       ring.scale.set(size.x * 0.5 + 1, 1, size.z * 0.5 + 1);
       ring.position.set(c.x, -2.4, c.z);
       this.realityDecor.add(plate, ring);
+      const base = new THREE.Color(law.color);
+      this.plates.push({ plate, ring, base, target: base.clone(), pulse: 0 });
     }
+    if (n === 2) this.buildSeam(this.realityBoxes[0]!, this.realityBoxes[1]!, puzzle);
     // Portals: a ring standing on each rift side, glowing in the colour of the reality it opens onto.
     for (const rift of puzzle.rifts ?? []) {
       for (const [id, side, other] of [[rift.a, rift.sa, rift.b], [rift.b, rift.sb, rift.a]] as const) {
@@ -308,6 +339,157 @@ export class World {
       this.twins.push({ line, a: e.a, b: e.b });
     }
     this.scene.add(this.realityDecor);
+  }
+
+  /**
+   * The fracture: a jagged, glowing tear standing between the two realities, coloured from one law to the other.
+   * Deterministic shape (seeded by the puzzle id) so every player sees the same crack.
+   */
+  private seamMid = new THREE.Vector3();
+  private seamN = new THREE.Vector3(1, 0, 0);
+  private buildSeam(a: THREE.Box3, b: THREE.Box3, puzzle: GeneratedPuzzle) {
+    let seed = [...puzzle.id].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) >>> 0, 7);
+    const rnd = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296);
+    // The tear stands on the plane halfway between the two realities, facing from one to the other.
+    const ca3 = a.getCenter(new THREE.Vector3());
+    const cb3 = b.getCenter(new THREE.Vector3());
+    const n = new THREE.Vector3(cb3.x - ca3.x, 0, cb3.z - ca3.z).normalize();
+    const tan = new THREE.Vector3(-n.z, 0, n.x);
+    // Midway between the facing edges (not the centres) so the tear sits in the gap.
+    const reach = (box: THREE.Box3, dir: THREE.Vector3) => Math.max(...[box.min, box.max].flatMap((p) => [box.min, box.max].map((q) => new THREE.Vector3(p.x, 0, q.z).dot(dir))));
+    const edgeA = reach(a, n);
+    const edgeB = -reach(b, n.clone().negate());
+    const mid = ca3.clone().setY(0).addScaledVector(n, (edgeA + edgeB) / 2 - ca3.clone().setY(0).dot(n));
+    this.seamMid.copy(mid);
+    this.seamN.copy(n);
+    const half = Math.max(a.getSize(new THREE.Vector3()).length(), b.getSize(new THREE.Vector3()).length()) * 0.55 + 6;
+    const ca = new THREE.Color(LAWS[puzzle.realities![0]!.law].color);
+    const cb = new THREE.Color(LAWS[puzzle.realities![1]!.law].color);
+    const steps = 26;
+    const pos: number[] = [];
+    const col: number[] = [];
+    const core: THREE.Vector3[] = [];
+    const coreCol: number[] = [];
+    for (let k = 0; k <= steps; k++) {
+      const u = -half + (2 * half * k) / steps;
+      const off = (rnd() - 0.5) * 2.4;
+      const at = (h: number, o: number) => {
+        const p = mid.clone().addScaledVector(tan, u).addScaledVector(n, o);
+        return [p.x, h, p.z];
+      };
+      const c = ca.clone().lerp(cb, k / steps);
+      pos.push(...at(-5, off * 0.5), ...at(2, off), ...at(9, off * 0.5));
+      col.push(0, 0, 0, c.r * 0.55, c.g * 0.55, c.b * 0.55, 0, 0, 0);
+      const p = at(2, off);
+      core.push(new THREE.Vector3(p[0], p[1], p[2]));
+      coreCol.push(0.6 + c.r * 0.4, 0.6 + c.g * 0.4, 0.6 + c.b * 0.4);
+    }
+    const idx: number[] = [];
+    for (let k = 0; k < steps; k++) {
+      const q = k * 3;
+      for (const [i0, i1] of [[0, 1], [1, 2]] as const) idx.push(q + i0, q + i1, q + 3 + i0, q + i1, q + 3 + i1, q + 3 + i0);
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    g.setIndex(idx);
+    const ribbon = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
+    const coreGeo = new THREE.BufferGeometry().setFromPoints(core);
+    coreGeo.setAttribute('color', new THREE.Float32BufferAttribute(coreCol, 3));
+    const line = new THREE.Line(coreGeo, new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false }));
+    ribbon.renderOrder = 2;
+    this.realityDecor.add(ribbon, line);
+    this.seam = { ribbon, core: line, flash: 0 };
+  }
+
+  /** Where the fracture is closest to a point (heat and water cross here). */
+  private seamPoint(a: THREE.Vector3, b: THREE.Vector3): THREE.Vector3 {
+    const m = a.clone().add(b).multiplyScalar(0.5);
+    if (this.seam) m.addScaledVector(this.seamN, this.seamMid.clone().sub(m).dot(this.seamN)); // onto the tear's plane
+    m.y = Math.max(a.y, b.y) + 12;
+    return m;
+  }
+
+  /**
+   * Climate of each reality after the player's powers: plates turn icy where it is cooled and burn where displaced
+   * heat landed; springs freeze or thaw; vents crust over or roar. Purely a view of the simulation's laws.
+   */
+  setClimate(realities: { cooled: boolean; overheated: boolean }[], islands: { id: string; frozen: boolean; heat: number }[]) {
+    realities.forEach((c, r) => {
+      const p = this.plates[r];
+      if (!p) return;
+      p.target.copy(c.cooled ? new THREE.Color('#8fd8ff') : c.overheated ? new THREE.Color('#ff4a12') : p.base);
+      p.pulse = c.overheated ? 1 : 0;
+    });
+    for (const s of islands) this.views.get(s.id)?.setClimate(s.frozen, s.heat);
+  }
+
+  /**
+   * A stream of glowing particles crossing the fracture, from islands in one reality to islands in another:
+   * heat displaced by Thermal Inversion, water through a rift, an island phasing. `onArrive` fires on landing.
+   */
+  stream(from: (string | number)[], to: (string | number)[], color: string, onArrive?: () => void, n = 64) {
+    // An island id (its current spot) or a slot id (where something was).
+    const at = (k: string | number) => {
+      if (typeof k === 'number') {
+        const s = this.puzzle?.slots.find((x) => x.id === k);
+        return s ? this.slotPosition(s) : undefined;
+      }
+      return this.views.get(k)?.targetPos.clone();
+    };
+    const pos = (ids: (string | number)[]) => ids.map((k) => at(k)?.add(new THREE.Vector3(0, TOP + 2.5, 0))).filter((v): v is THREE.Vector3 => !!v);
+    const a = pos(from);
+    const b = pos(to);
+    if (!a.length || !b.length) return onArrive?.();
+    if (this.reducedMotion) return onArrive?.();
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(n * 3), 3));
+    const points = new THREE.Points(g, new THREE.PointsMaterial({ color, size: 1.5, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false }));
+    points.frustumCulled = false;
+    points.renderOrder = 12;
+    this.scene.add(points);
+    const ca = a.reduce((s, v) => s.add(v), new THREE.Vector3()).multiplyScalar(1 / a.length);
+    const cb = b.reduce((s, v) => s.add(v), new THREE.Vector3()).multiplyScalar(1 / b.length);
+    this.streams.push({ points, from: a, to: b, mid: this.seamPoint(ca, cb), t0: performance.now(), dur: 1500, n, onArrive, arrived: false });
+    if (this.seam) this.seam.flash = 1;
+  }
+
+  private updateStreams() {
+    const now = performance.now();
+    for (let k = this.streams.length - 1; k >= 0; k--) {
+      const s = this.streams[k]!;
+      const attr = s.points.geometry.getAttribute('position') as THREE.BufferAttribute;
+      let alive = false;
+      for (let i = 0; i < s.n; i++) {
+        const u = (now - s.t0 - i * 14) / s.dur;
+        const cu = Math.min(1, Math.max(0, u));
+        if (u < 1) alive = true;
+        const a = s.from[i % s.from.length]!;
+        const b = s.to[i % s.to.length]!;
+        const j = Math.sin(i * 12.9898) * 1.6;
+        const w = 1 - cu;
+        // Quadratic arc through the fracture, with a little per-particle spread.
+        attr.setXYZ(
+          i,
+          w * w * a.x + 2 * w * cu * (s.mid.x + j) + cu * cu * b.x,
+          w * w * a.y + 2 * w * cu * (s.mid.y + Math.cos(i) * 1.2) + cu * cu * b.y,
+          w * w * a.z + 2 * w * cu * (s.mid.z - j) + cu * cu * b.z
+        );
+      }
+      attr.needsUpdate = true;
+      const head = (now - s.t0) / s.dur;
+      if (!s.arrived && head >= 0.92) {
+        s.arrived = true;
+        s.onArrive?.();
+      }
+      (s.points.material as THREE.PointsMaterial).opacity = Math.max(0, Math.min(0.95, (1 + (s.n * 14) / s.dur - head) * 2));
+      if (!alive) {
+        this.scene.remove(s.points);
+        s.points.geometry.dispose();
+        (s.points.material as THREE.Material).dispose();
+        this.streams.splice(k, 1);
+      }
+    }
   }
 
   /** Frames one reality (or all with null) and remembers the choice; the camera glides there. */
@@ -383,6 +565,22 @@ export class World {
       this.camera.position.lerpVectors(this.glide.camFrom, this.glide.camTo, k);
       if (u >= 1) this.glide = null;
     }
+    for (const p of this.plates) {
+      const pm = p.plate.material as THREE.MeshBasicMaterial;
+      const rm = p.ring.material as THREE.MeshBasicMaterial;
+      pm.color.lerp(p.target, 1 - Math.exp(-dt * 2.5));
+      rm.color.copy(pm.color);
+      const throb = p.pulse && !this.reducedMotion ? 0.5 + 0.5 * Math.sin(t * 5) : 0;
+      pm.opacity = 0.09 + 0.12 * throb + (p.target.equals(p.base) ? 0 : 0.08);
+      rm.opacity = 0.55 + 0.4 * throb;
+    }
+    if (this.seam) {
+      this.seam.flash = Math.max(0, this.seam.flash - dt * 0.8);
+      const wave = this.reducedMotion ? 0 : 0.12 * Math.sin(t * 1.7);
+      (this.seam.ribbon.material as THREE.MeshBasicMaterial).opacity = 0.45 + wave + 0.5 * this.seam.flash;
+      (this.seam.core.material as THREE.LineBasicMaterial).opacity = 0.7 + wave + 0.3 * this.seam.flash;
+    }
+    if (this.streams.length) this.updateStreams();
     for (const p of this.portals) {
       const m = p.mesh.material as THREE.MeshBasicMaterial;
       m.opacity = this.reducedMotion ? 0.8 : 0.65 + 0.3 * Math.sin(t * 2.4 + p.ph);

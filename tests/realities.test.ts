@@ -124,6 +124,51 @@ describe('rifts and reality laws', () => {
   });
 });
 
+describe('Butterfly Paradox (heat conserved across the fracture)', () => {
+  // Infernal reality 0: a vent faces a farm. Cryo reality 1: a frozen spring faces a forest, a vent faces the forest too.
+  const butterfly = (paradox: boolean) =>
+    world(
+      ['infernal', 'cryo'],
+      [S(0, 0, 0, 0), S(1, 1, 0, 0), S(10, 0, 0, 1), S(11, 1, 0, 1), S(12, 2, 0, 1)],
+      [
+        ['ve', 'volcano', 0, 0, true],
+        ['farm', 'farmland', 1, 0],
+        ['spring', 'waterfall', 10, 3, true],
+        ['forest', 'forest', 11, 0],
+        ['vf', 'volcano', 12, 0, true],
+      ],
+      { powers: { thermal: 1 }, ...(paradox ? { paradox } : {}) }
+    );
+  const after = (p: PuzzleDef, r: number) => simulate(p, applyMove(p, initialState(p), { t: 'thermal', r })).islands;
+
+  it('cooling one reality overheats the other: its spring thaws and its vents start to scorch', () => {
+    const p = butterfly(true);
+    expect(st(p, 'farm').scorched).toBe(true); // infernal vent burns the farm
+    expect(st(p, 'forest').scorched).toBe(false); // cryo vents are harmless
+    expect(simulate(p, initialState(p)).links.some((l) => l.from === 'spring' && l.amount > 0)).toBe(false); // frozen
+    const s = after(p, 0);
+    expect(s.farm!.scorched).toBe(false); // Ember saved
+    expect(s.forest!.scorched).toBe(true); // ...and Frost now burns
+    const thawed = simulate(p, applyMove(p, initialState(p), { t: 'thermal', r: 0 })).links.find((l) => l.from === 'spring');
+    expect(thawed?.amount).toBe(2); // the spring thaws, one less than normal (3) in the heat
+  });
+
+  it('without the paradox flag cooling stays local (existing levels are unchanged)', () => {
+    const s = after(butterfly(false), 0);
+    expect(s.farm!.scorched).toBe(false);
+    expect(s.forest!.scorched).toBe(false);
+    expect(simulate(butterfly(false), applyMove(butterfly(false), initialState(butterfly(false)), { t: 'thermal', r: 0 })).links.some((l) => l.from === 'spring' && l.amount > 0)).toBe(false);
+  });
+
+  it('cooling both realities leaves nowhere for the heat to go: neither overheats', () => {
+    const p = { ...butterfly(true), powers: { thermal: 2 } };
+    const both = applyMove(p, applyMove(p, initialState(p), { t: 'thermal', r: 0 }), { t: 'thermal', r: 1 });
+    const s = simulate(p, both).islands;
+    expect(s.forest!.scorched).toBe(false);
+    expect(s.farm!.scorched).toBe(false);
+  });
+});
+
 describe('reality powers', () => {
   const two = (powers: PuzzleDef['powers'] = {}) =>
     world(['prime', 'prime'], [S(0, 0, 0), S(1, 1, 0), S(10, 0, 0, 1), S(11, 1, 0, 1)], [
