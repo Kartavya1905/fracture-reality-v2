@@ -1,7 +1,7 @@
 /**
  * Local harness: serves dist/client and the game API backed by the in-memory store, using the same
  * server core as the Devvit app. For development and Playwright only; Reddit playtest is the real target.
- *   npm run build && npx tsx scripts/dev/local-server.ts   (PORT=5317, USER=local_tester, LOGGED_OUT=1)
+ *   npm run build && npx tsx scripts/dev/local-server.ts   (PORT=5417, USER=local_tester, LOGGED_OUT=1)
  */
 import { Hono } from 'hono';
 import { serve } from '@hono/node-server';
@@ -32,7 +32,7 @@ import {
 } from '../../src/server/core/modes';
 
 const store = new MemoryStore();
-const port = Number(process.env.PORT ?? 5317);
+const port = Number(process.env.PORT ?? 5417);
 const day = process.env.DAY ?? utcDay();
 const loggedOut = process.env.LOGGED_OUT === '1';
 const userFrom = (c: { req: { header(n: string): string | undefined } }) =>

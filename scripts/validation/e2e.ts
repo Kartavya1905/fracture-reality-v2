@@ -23,7 +23,7 @@ import type { GeneratedPuzzle, Move } from '../../src/shared/engine/types';
 // ── 1. Setup ────────────────────────────────────────────────────────────────
 const ROOT = join(import.meta.dirname, '..', '..');
 const SHOTS = join(ROOT, 'tests', 'screenshots');
-const PORT = 5329;
+const PORT = 5429;
 const DAY = process.env.DAY ?? '2026-12-06';
 const BASE = `http://localhost:${PORT}`;
 const EDGE = process.env.EDGE ?? 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';

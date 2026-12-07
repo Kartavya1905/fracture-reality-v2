@@ -1,6 +1,6 @@
 {
   "$schema": "https://developers.reddit.com/schema/config-file.v1.json",
-  "name": "fracture-reality",
+  "name": "fracture-reality-v2",
   "post": {
     "dir": "dist/client",
     "entrypoints": {
@@ -31,7 +31,7 @@
   "menu": {
     "items": [
       {
-        "label": "FRACTURE: post today's world",
+        "label": "FRACTURE V2: post today's world",
         "description": "Creates today's daily world post (only once per day)",
         "location": "subreddit",
         "forUserType": "moderator",
@@ -53,8 +53,5 @@
   "scripts": {
     "build": "vite build",
     "dev": "vite build --watch"
-  },
-  "dev": {
-    "subreddit": "fracture_reality_dev"
   }
 }

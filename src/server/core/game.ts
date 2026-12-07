@@ -29,7 +29,8 @@ export type Store = {
   zCard(key: string): Promise<number>;
 };
 
-export const SCHEMA = 'f:v1';
+/** V2 keys never share a prefix with V1 (each Devvit app also has its own Redis). */
+export const SCHEMA = 'f:v2';
 const DAY_TTL = 60 * 60 * 24 * 45;
 export const RATE_LIMIT_PER_MIN = 90;
 
