@@ -1291,3 +1291,22 @@ body.reality-sky {
 .restore .btn {
   min-height: 44px;
 }
+/* Narrow phones (≤380px): five HUD buttons and the title must all fit; footer links stay touch-sized. */
+@media (max-width: 380px) {
+  .top-right {
+    gap: 4px;
+  }
+  .top-right .icon-btn {
+    width: 36px;
+    height: 36px;
+  }
+  .moves {
+    padding: 6px 8px;
+    font-size: 13px;
+  }
+}
+@media (pointer: coarse) {
+  .home-foot .link {
+    min-height: 44px;
+  }
+}

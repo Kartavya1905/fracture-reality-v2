@@ -752,17 +752,27 @@ export class World {
     // safe frame (leaving room for the HUD above and the action bar below).
     const corners: THREE.Vector3[] = [];
     const b = this.bounds;
-    for (const x of [b.min.x, b.max.x]) for (const y of [b.min.y, b.max.y]) for (const z of [b.min.z, b.max.z]) corners.push(new THREE.Vector3(x, y, z));
+    const multi = (this.puzzle?.realities?.length ?? 1) > 1 && this.activeReality === null;
+    if (multi && this.puzzle) {
+      // Both realities at once: they stack diagonally, so the axis-aligned box is mostly empty corners.
+      // Frame each slot's own footprint instead (islands are 10×10 and up to ~7 tall).
+      for (const slot of this.puzzle.slots) {
+        const c = this.slotPosition(slot);
+        for (const dx of [-5.5, 5.5]) for (const dz of [-5.5, 5.5]) for (const dy of [0, 7.5]) corners.push(new THREE.Vector3(c.x + dx, c.y + dy, c.z + dz));
+      }
+    } else for (const x of [b.min.x, b.max.x]) for (const y of [b.min.y, b.max.y]) for (const z of [b.min.z, b.max.z]) corners.push(new THREE.Vector3(x, y, z));
     const cam = this.camera.clone();
     cam.far = 1e6; // the probe must not be clipped by the live far plane
     cam.updateProjectionMatrix();
+    // Portrait two-reality view: the reality switcher sits above the action bar, so keep clear of it too.
+    const floor = multi && this.camera.aspect < 1 ? -0.56 : -0.68;
     const fits = (d: number) => {
       cam.position.copy(this.center).addScaledVector(dir, d);
       cam.lookAt(this.center);
       cam.updateMatrixWorld();
       return corners.every((c) => {
         const p = c.clone().project(cam);
-        return p.z < 1 && Math.abs(p.x) < 0.92 && p.y < 0.62 && p.y > -0.68;
+        return p.z < 1 && Math.abs(p.x) < 0.92 && p.y < 0.62 && p.y > floor;
       });
     };
     let lo = 5;

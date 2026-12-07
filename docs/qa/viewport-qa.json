@@ -1,0 +1,82 @@
+{
+  "phone-360x800": {
+    "home": {
+      "overflow": false,
+      "small": [],
+      "offscreen": [],
+      "overlaps": []
+    },
+    "level": {
+      "overflow": false,
+      "small": [],
+      "offscreen": [],
+      "overlaps": []
+    },
+    "fps": 7,
+    "errors": []
+  },
+  "phone-390x844": {
+    "home": {
+      "overflow": false,
+      "small": [],
+      "offscreen": [],
+      "overlaps": []
+    },
+    "level": {
+      "overflow": false,
+      "small": [],
+      "offscreen": [],
+      "overlaps": []
+    },
+    "fps": 7,
+    "errors": []
+  },
+  "phone-430x932": {
+    "home": {
+      "overflow": false,
+      "small": [],
+      "offscreen": [],
+      "overlaps": []
+    },
+    "level": {
+      "overflow": false,
+      "small": [],
+      "offscreen": [],
+      "overlaps": []
+    },
+    "fps": 6,
+    "errors": []
+  },
+  "tablet-768x1024": {
+    "home": {
+      "overflow": false,
+      "small": [],
+      "offscreen": [],
+      "overlaps": []
+    },
+    "level": {
+      "overflow": false,
+      "small": [],
+      "offscreen": [],
+      "overlaps": []
+    },
+    "fps": 5,
+    "errors": []
+  },
+  "desktop-1280x800": {
+    "home": {
+      "overflow": false,
+      "small": [],
+      "offscreen": [],
+      "overlaps": []
+    },
+    "level": {
+      "overflow": false,
+      "small": [],
+      "offscreen": [],
+      "overlaps": []
+    },
+    "fps": 4,
+    "errors": []
+  }
+}

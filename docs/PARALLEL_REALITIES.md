@@ -86,3 +86,33 @@ Audio: island sounds are spatial, so gliding to another reality crossfades the m
 whoosh at that reality's signature pitch; each power and each discovery has its own cue.
 
 When a two-reality level is restored the camera pulls back to show every reality alive together before the result.
+
+## Flagship pass (2026-12-07)
+
+- **Butterfly Paradox** (`PuzzleDef.paradox`): Thermal Inversion conserves heat. Every reality that is not cooled, while
+  another is, becomes *overheated*: its vents burn, its frozen springs thaw and its waterfalls lose 1 unit
+  (`OVERHEAT`). The same action helps one world and harms the other.
+- **Signature challenge** `rs-1` *The Divided Kingdom* (`scripts/validation/signature-level.ts` → `signature.json`).
+  It is hand-designed and open to everyone from the home screen, with no progression needed. The solver proves:
+  - exact par 6;
+  - Thermal, the rift and the paradox are each required;
+  - cooling Frost instead is unsolvable;
+  - the harm costs exactly one move.
+- **Reality-led daily:** from world #8 every daily world is a two-reality world, cycling through 14 dailies with no
+  repeat inside a cycle (deterministic, `dailyPuzzle`). The 60 single-reality worlds stay as **Classic Fracture**.
+- **Forecast:** before a gravity or thermal power, a card lists what it does in *every* reality, computed by
+  `applyMove` + `simulate` (law lines, then the islands that start or stop burning, thaw, freeze, come alive or go dormant).
+- **Entanglement preview:** while dragging an entangled island, the real `applyMove` result places a violet ring
+  where its twin will land, with a status line ("Its twin moves too, mirrored").
+- **Power effects:** law-coloured sweep rings (gravity cyan, rewind gold, thermal), particle streams across the
+  fracture (heat, phase, link). They are skipped with Reduce motion.
+- **Climate visuals:** frozen springs render as ice, vents glow by heat (cooled 0.25, normal 1, overheated 1.9).
+- **Reality Vision legend:** each lens lists, per reality, in words and icons:
+  - Resource: alive count, shortfalls by resource;
+  - Hazard: cooled, overheated, burning vents, frozen springs, scorched, flooded, crumbling;
+  - Quantum: rifts, entangled, crystals, reversed gravity, pending temporal events.
+- **Discovery archive:** undiscovered secrets show as silhouettes. Each entry says who found it first
+  (`firstFinders`, read from the server's `hSetNX` records) or that no one in this community has found it yet.
+- **Restoration sequence:** after the result is saved, each reality lights up in turn and energy crosses the
+  rifts (about 2.4 s). Tap, Skip or any key ends it, and Reduce motion replaces it with a 0.4 s pause. Where an image
+  postcard cannot be saved (the embedded Reddit view), **Copy result** gives a text summary.

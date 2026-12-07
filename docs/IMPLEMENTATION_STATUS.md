@@ -55,3 +55,39 @@ Updated 2026-12-07 UTC. "Verified" means exercised by a test or a recorded run (
 - Real-device frame rates are not measured. Headless software rendering reports about 60 fps, which says nothing about phones.
 - Reddit-only behaviour (sign-in prompt, share sheet, comments posted as the user, scheduler) can only be checked in the playtest.
 - A player who taps a second island while one is selected swaps the two (the documented control). Undo is one tap away.
+
+## Flagship pass (2026-12-07)
+Done and tested:
+- Butterfly Paradox.
+- Signature challenge `rs-1`, open to everyone from the home hero.
+- Reality-led daily from world #8 (14-day cycle). The 60 one-reality worlds are kept as Classic Fracture.
+- Forecast across realities.
+- Entanglement drag preview.
+- Power sweeps and streams.
+- Climate visuals.
+- Reality Vision legend.
+- Discovery archive (silhouettes, real first finders).
+- Skippable restoration sequence.
+- Copy-result text fallback.
+- Narrow-phone HUD fix.
+
+See PARALLEL_REALITIES.md ("Flagship pass") and TEST_REPORT.md.
+
+**Model vs reference audit** (`docs/qa/models-*.png`, reference sheets beside the Blender previews):
+- **What matches:** each GLB follows its reference layout:
+  - pond and path forest;
+  - cliff waterfall with a plunge pool;
+  - courtyard village with a clock tower;
+  - oasis with ruins;
+  - cross-irrigated farmland;
+  - watermill;
+  - frozen lake;
+  - volcano with lava cracks;
+  - crystal altar.
+- **What is simpler:** the GLBs are lower-detail. They have fewer props and flat materials.
+- **Largest gaps:**
+  - **crystal** (pale prisms instead of clustered faceted purple crystals);
+  - **frozen** (white blocks instead of blue ice crystals);
+  - **volcano** (no glowing crater pool; in game the lava glow is added at runtime by heat).
+- These were left as they are. The models pass `models:check` and the mobile triangle budget, and rebuilding them the day before the deadline risked the verified gameplay.
+- No new Photoshop assets are required. If time allows after submission, the three islands above should get a Blender pass first.

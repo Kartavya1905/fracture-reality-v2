@@ -1370,7 +1370,7 @@ function showLevelResult(l: Level, kind: LevelKind, r: LevelResult | null, local
       : `<div class="score"><b>${ctl.moves}</b><span class="badge">moves · par ${l.par}</span></div>`;
   const frags = r?.newFragments?.length ? `<p class="small">New fragment${r.newFragments.length > 1 ? 's' : ''} for My World: <b>${r.newFragments.map((t) => ISLANDS[t as IslandType]?.name ?? t).join(', ')}</b></p>` : '';
   m.innerHTML = `<div class="card">
-    <div class="eyebrow">${kind === 'campaign' ? `Chapter ${l.chapter} · ${CHAPTERS[(l.chapter ?? 1) - 1]}` : kind === 'realities' ? `Parallel Realities · ${REALITY_CHAPTERS[(l.chapter ?? 1) - 1]}` : kind === 'architect' ? 'Architect' : 'Survival'}</div>
+    <div class="eyebrow">${kind === 'campaign' ? `Chapter ${l.chapter} · ${CHAPTERS[(l.chapter ?? 1) - 1]}` : kind === 'realities' ? (l.id === SIGNATURE.id ? 'Signature challenge · two realities' : `Parallel Realities · ${REALITY_CHAPTERS[(l.chapter ?? 1) - 1]}`) : kind === 'architect' ? 'Architect' : 'Survival'}</div>
     <h2 id="result-title">${escapeHtml(l.title)}</h2>
     <div class="big-stars">${stars(s)}</div>
     ${head}
@@ -1393,7 +1393,12 @@ function showLevelResult(l: Level, kind: LevelKind, r: LevelResult | null, local
   if (pc) pc.onclick = () => void sharePostcard(l, s, (r?.discoveries ?? []).map((d) => SECRETS[d.id as DiscoveryId]?.name ?? d.id));
   const cp = document.getElementById('r-copy');
   if (cp) cp.onclick = () => void copyResult(l, s);
-  $('r-levels').onclick = () => (kind === 'campaign' ? showCampaign() : kind === 'realities' ? showRealities() : showChallenges());
+  $('r-levels').onclick = () => {
+    m.hidden = true;
+    if (kind === 'campaign') showCampaign();
+    else if (kind === 'realities') showRealities();
+    else showChallenges();
+  };
   $('r-home').onclick = () => showHome();
   if (kind === 'architect' && !offline)
     void api
@@ -2039,6 +2044,8 @@ function wireUi() {
     reality: () => ({ active: activeR, vision, state: ctl.state }),
     ghosts: () => world.ghostInfo(),
     tilt: (deg: number) => world.tiltTo(deg),
+    // QA only: plays a move through the same path as the controls (evidence captures).
+    move: (m: Move) => tryMove(m),
     // QA only: opens a reality level directly (the server still enforces gating when a result is saved).
     openReality: (id: string) => {
       const l = [SIGNATURE, ...REALITIES].find((x) => x.id === id);

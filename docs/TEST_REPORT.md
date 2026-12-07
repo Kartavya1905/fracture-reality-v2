@@ -2,6 +2,27 @@
 
 ## V2: Parallel Realities (FRACTURE_V2 only), 2026-12-07
 
+### Flagship pass (final regression, 2026-12-07)
+
+| Suite | Command | Result |
+| --- | --- | --- |
+| Types, lint | `npm run test:types`, `npm run lint` | clean |
+| Unit + integration | `npm test` | **219 / 219 pass** (adds the Butterfly Paradox, the 14-day reality rotation, the signature solver proof and a new player earning 3★ on `rs-1` through the server) |
+| Models | `npm run models:check` | 9 / 9 islands pass, 2393 KB |
+| Star audit | `audit-stars.ts` | 128 levels, 0 problems |
+| End-to-end | `npm run test:e2e` | **137 / 137 checks pass** (all V1 scenarios, realities, signature) |
+| Signature scenario | `E2E_ONLY=signature` | 15 / 15: home hero, both worlds shown, forecast warns before committing, Vision legends (Resource, Hazard), restoration sequence, 3★ from the server, discovery archive |
+| Viewport QA | `scripts/validation/viewport-qa.ts` | 360×800, 390×844, 430×932, 768×1024, 1280×800: no horizontal overflow, no off-screen buttons, no overlapping HUD panels, touch buttons ≥ 32px (the home footer links were raised to 44px and the HUD was narrowed at ≤380px after the first run), no page errors. Report: `docs/qa/viewport-qa.json` |
+
+**Frame rate.** Headless Edge renders WebGL in software (SwiftShader). There the signature level ran at 5–11 fps, which is a floor for this laptop's CPU and not a device number. A sample in the desktop app's browser pane (AMD Radeon 610M) was throttled to 1–2 fps because the pane was not in the foreground, so it is not reported. **No real-device measurement was made.**
+
+**Bundle.**
+- `game.js`: 1.05 MB raw, 241 KB gzip.
+- `client.js`: 17 KB.
+- Island models: 2.4 MB of GLB across 9 islands.
+- Hero image: 66 KB.
+- Audio assets: **0 bytes**, since all sound is synthesised at runtime.
+
 | Suite | Command | Result |
 | --- | --- | --- |
 | Types, lint | `npx tsc --build`, `npm run lint` | clean |

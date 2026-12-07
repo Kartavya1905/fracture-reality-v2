@@ -810,8 +810,11 @@ async function signature(browser: Browser) {
   await page.waitForTimeout(2500);
   check('server records 3 stars', ((await page.textContent('#result')) ?? '').includes('★★★'));
   await page.screenshot({ path: join(SHOTS, 'desktop-20-signature-restored.png') });
+  const card = (await page.textContent('#result .eyebrow')) ?? '';
+  check('signature result names the challenge', card.includes('Signature challenge') && !card.includes('undefined'), card);
   await page.click('#r-levels');
   await page.waitForTimeout(500);
+  check('Levels closes the result card', !(await page.isVisible('#result')));
   const arch = (await page.textContent('#menu')) ?? '';
   check('discovery archive lists secrets as silhouettes with real community counts', arch.includes('Discovery archive') && arch.includes('the community has found'), arch.slice(arch.indexOf('Discovery'), arch.indexOf('Discovery') + 200));
   await page.screenshot({ path: join(SHOTS, 'desktop-23-discovery-archive.png') });
