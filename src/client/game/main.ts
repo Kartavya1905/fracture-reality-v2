@@ -1,7 +1,7 @@
 import { navigateTo, showShareSheet, showToast } from '@devvit/web/client';
 import type { ArchiveResponse, CommunityEntry, CompleteResponse, InitResponse, LevelKind, LevelRecord, LevelResult, Profile } from '../../shared/api';
 import { ISLANDS, ISLAND_TYPES, SIDE_NAME, SIDE_VEC } from '../../shared/engine/islands';
-import { applyMove, decodeState, timeOf } from '../../shared/engine/moves';
+import { applyMove, decodeState, partnerOf, timeOf } from '../../shared/engine/moves';
 import { BONUS_SLACK, utcDay } from '../../shared/engine/score';
 import { crumbledSlots, lastEvent, simulate } from '../../shared/engine/sim';
 import type { DiscoveryId, Env, GeneratedPuzzle, IslandType, Move, Objective, PortSide, Power, SimResult } from '../../shared/engine/types';
@@ -819,8 +819,19 @@ type Change = { r: number; text: string; good: boolean };
 function consequences(m: Move): Change[] | null {
   if (!ctl.canMove(m)) return null;
   const p = ctl.puzzle;
-  const next = simulate(p, applyMove(p, ctl.state, m, ctl.moves), ctl.moves + 1, p.par);
+  const after = applyMove(p, ctl.state, m, ctl.moves);
+  const next = simulate(p, after, ctl.moves + 1, p.par);
   const out: Change[] = [];
+  // The law itself changing comes first: that is what the player chose.
+  for (let r = 0; r < (p.realities?.length ?? 1); r++) {
+    const a = effectiveLaw(p, ctl.state, r);
+    const b = effectiveLaw(p, after, r);
+    if (!a.cooled && b.cooled) out.push({ r, text: 'cools: vents drop to 1 heat and stop burning', good: true });
+    if (a.cooled && !b.cooled) out.push({ r, text: 'warms again', good: false });
+    if (!a.overheated && b.overheated) out.push({ r, text: 'overheats: frozen springs thaw, vents wake and burn what they face', good: false });
+    if (a.overheated && !b.overheated) out.push({ r, text: 'cools back down', good: true });
+    if (a.flipped !== b.flipped) out.push({ r, text: 'gravity reverses: water pours the other way', good: true });
+  }
   p.islands.forEach((isl, i) => {
     const a = ctl.sim.islands[isl.id];
     const b = next.islands[isl.id];
@@ -908,9 +919,19 @@ function crossingEffect(m: Move) {
     const dst = inReality(to, ['volcano', 'waterfall']);
     world.stream(src.length ? src : inReality(from, ISLAND_TYPES), dst.length ? dst : inReality(to, ISLAND_TYPES), '#ff8a3a');
     audio.reality(lawOf(p, to));
+  } else if (m.t === 'thermal') {
+    world.sweep(m.r, (ctl.state.cool ?? 0) & (1 << m.r) ? '#8fd8ff' : '#ff8a3a', false);
   } else if (m.t === 'phase') {
     const i = ctl.islandAt(m.b);
     if (i !== undefined) world.stream([m.a], [p.islands[i]!.id], '#c58cff', undefined, 40);
+  } else if (m.t === 'gravity') {
+    world.sweep(m.r, '#4fd6e8', effectiveLaw(p, ctl.state, m.r).gravity === -1);
+  } else if (m.t === 'rewind') {
+    world.sweep(null, '#e6c27a', false);
+  } else if (m.t === 'link') {
+    const a = ctl.islandAt(m.a);
+    const b = ctl.islandAt(m.b);
+    if (a !== undefined && b !== undefined) world.stream([p.islands[a]!.id], [p.islands[b]!.id], '#c58cff', undefined, 36);
   }
 }
 
@@ -964,27 +985,51 @@ function dragStart(slot: number): boolean {
 }
 
 function dragHover(from: number, slot: number | null) {
+  const p = ctl.puzzle;
+  const i = ctl.islandAt(from);
+  const twin = i === undefined ? undefined : partnerOf(p, i);
   if (slot === null || slot === from) {
     world.setDropTarget(null, false);
+    world.setTwinTarget(null);
     world.previewLinks(null);
+    dragNote(null);
     return;
   }
   const m: Move = pairMove(from, slot);
   const ok = ctl.canMove(m);
   world.setDropTarget(slot, ok);
-  if (!ok) return world.previewLinks(null);
-  const idOf = (s: number) => {
-    const i = ctl.islandAt(s);
-    return i === undefined ? undefined : ctl.puzzle.islands[i]!.id;
-  };
-  const placed: [string, number][] = [[idOf(from)!, slot]];
-  const other = idOf(slot);
-  if (other) placed.push([other, from]);
+  if (!ok) {
+    world.setTwinTarget(null);
+    dragNote(twin && ctl.whyNot(m) === 'entangled' ? WHY.entangled! : null);
+    return world.previewLinks(null);
+  }
+  // Everything that would move (the island, whatever it swaps with, an entangled twin and whatever the twin
+  // displaces) comes from the real move, so the preview can never disagree with what happens.
+  const after = applyMove(p, ctl.state, m, ctl.moves);
+  const placed: [string, number][] = p.islands.flatMap((isl, k) => (after.slot[k] !== ctl.state.slot[k] ? [[isl.id, after.slot[k]!] as [string, number]] : []));
+  world.setTwinTarget(twin ? after.slot[twin.j]! : null);
+  dragNote(twin ? `Its twin moves too (violet ring), ${twin.e.move === 'mirror' ? 'mirrored' : 'in step'}.` : null);
   world.previewLinks(ctl.preview(m), placed);
+}
+
+/** A one-line note while dragging (entangled twins), announced politely for screen readers. */
+function dragNote(text: string | null) {
+  let el = document.getElementById('drag-note');
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'drag-note';
+    el.className = 'drag-note';
+    el.setAttribute('role', 'status');
+    document.body.append(el);
+  }
+  el.hidden = !text;
+  el.textContent = text ?? '';
 }
 
 function drop(from: number, slot: number | null) {
   world.previewLinks(null);
+  world.setTwinTarget(null);
+  dragNote(null);
   moveMode = false;
   document.body.classList.remove('moving');
   const m: Move | null = slot !== null && slot !== from ? pairMove(from, slot) : null;

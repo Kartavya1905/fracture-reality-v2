@@ -54,6 +54,8 @@ export class World {
   private carryOver: number | null = null;
   private dropBeam: THREE.Mesh;
   private dropRing: THREE.Mesh;
+  /** Where an entangled twin would land with the move being previewed (violet hexagon). */
+  private twinRing!: THREE.Mesh;
   private landRings: { mesh: THREE.Mesh; t: number }[] = [];
   private center = new THREE.Vector3();
   private radius = 30;
@@ -113,6 +115,11 @@ export class World {
     this.dropBeam.visible = this.dropRing.visible = false;
     this.dropBeam.renderOrder = this.dropRing.renderOrder = 2;
     this.scene.add(this.dropBeam, this.dropRing);
+    this.twinRing = new THREE.Mesh(new THREE.RingGeometry(4.2, 5.6, 6).rotateX(-Math.PI / 2), glow(0.8));
+    (this.twinRing.material as THREE.MeshBasicMaterial).color.set('#c58cff');
+    this.twinRing.visible = false;
+    this.twinRing.renderOrder = 2;
+    this.scene.add(this.twinRing);
 
     this.controls = new OrbitControls(this.camera, canvas);
     this.controls.enableDamping = true;
@@ -454,6 +461,45 @@ export class World {
     if (this.seam) this.seam.flash = 1;
   }
 
+  private sweeps: { mesh: THREE.Mesh; t0: number; y0: number; y1: number }[] = [];
+  /**
+   * A ring sweeping through one reality (null: all): up for Gravity Flip into reverse gravity, down for falling
+   * gravity and for Temporal Rewind. Light: one torus, 0.9 s, skipped with reduced motion.
+   */
+  sweep(r: number | null, color: string, up: boolean) {
+    if (this.reducedMotion) return;
+    const boxes = r === null ? [this.fullBounds] : [this.realityBoxes[r] ?? this.fullBounds];
+    for (const box of boxes) {
+      const size = box.getSize(new THREE.Vector3());
+      const c = box.getCenter(new THREE.Vector3());
+      const mesh = new THREE.Mesh(
+        new THREE.TorusGeometry(1, 0.05, 6, 64).rotateX(Math.PI / 2),
+        new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false })
+      );
+      mesh.scale.set(size.x * 0.55 + 1, 1, size.z * 0.55 + 1);
+      mesh.position.set(c.x, up ? box.min.y : box.max.y + 4, c.z);
+      mesh.renderOrder = 11;
+      this.scene.add(mesh);
+      this.sweeps.push({ mesh, t0: performance.now(), y0: mesh.position.y, y1: up ? box.max.y + 4 : box.min.y });
+    }
+  }
+
+  private updateSweeps() {
+    const now = performance.now();
+    for (let k = this.sweeps.length - 1; k >= 0; k--) {
+      const s = this.sweeps[k]!;
+      const u = Math.min(1, (now - s.t0) / 900);
+      s.mesh.position.y = s.y0 + (s.y1 - s.y0) * (u * u * (3 - 2 * u));
+      (s.mesh.material as THREE.MeshBasicMaterial).opacity = 0.9 * Math.sin(Math.PI * u);
+      if (u >= 1) {
+        this.scene.remove(s.mesh);
+        s.mesh.geometry.dispose();
+        (s.mesh.material as THREE.Material).dispose();
+        this.sweeps.splice(k, 1);
+      }
+    }
+  }
+
   private updateStreams() {
     const now = performance.now();
     for (let k = this.streams.length - 1; k >= 0; k--) {
@@ -581,6 +627,7 @@ export class World {
       (this.seam.core.material as THREE.LineBasicMaterial).opacity = 0.7 + wave + 0.3 * this.seam.flash;
     }
     if (this.streams.length) this.updateStreams();
+    if (this.sweeps.length) this.updateSweeps();
     for (const p of this.portals) {
       const m = p.mesh.material as THREE.MeshBasicMaterial;
       m.opacity = this.reducedMotion ? 0.8 : 0.65 + 0.3 * Math.sin(t * 2.4 + p.ph);
@@ -917,6 +964,13 @@ export class World {
   }
 
   /** Beam and ring over the slot the carried island would land on (cyan: allowed, red: not). */
+  /** Entangled preview: the twin's landing spot, taken from the real move result (never recomputed here). */
+  setTwinTarget(slotId: number | null) {
+    const slot = slotId === null ? undefined : this.puzzle?.slots.find((x) => x.id === slotId);
+    this.twinRing.visible = !!slot;
+    if (slot) this.twinRing.position.copy(this.slotPosition(slot)).add(new THREE.Vector3(0, -0.2, 0));
+  }
+
   setDropTarget(slotId: number | null, ok: boolean) {
     const slot = slotId === null ? undefined : this.puzzle?.slots.find((x) => x.id === slotId);
     this.dropBeam.visible = this.dropRing.visible = !!slot;

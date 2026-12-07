@@ -15,7 +15,7 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { chromium, type Browser, type BrowserContext, type Page } from 'playwright-core';
-import { ARCHITECT, CAMPAIGN, REALITIES, SURVIVAL, TUTORIAL_PUZZLE, dailyPuzzle } from '../../src/shared/puzzles/daily';
+import { ARCHITECT, CAMPAIGN, REALITIES, SIGNATURE, SURVIVAL, TUTORIAL_PUZZLE, dailyPuzzle } from '../../src/shared/puzzles/daily';
 import { solve } from '../../src/shared/engine/solver';
 import { initialState } from '../../src/shared/engine/sim';
 import type { GeneratedPuzzle, Move } from '../../src/shared/engine/types';
@@ -736,6 +736,67 @@ async function realities(browser: Browser) {
   await page.context().close();
 }
 
+/**
+ * The signature challenge, played the way a newcomer would from the home screen, including the paradox:
+ * the forecast must warn that cooling Ember burns Frost's forest, the player turns Frost's vent first, then commits.
+ * With RECORD=1 the run is saved as a video (docs/evidence).
+ */
+async function signature(browser: Browser) {
+  console.log('signature · home hero → forecast warns → protect Frost → cool Ember → restored at par');
+  const ctx = await browser.newContext({
+    viewport: { width: 1280, height: 800 },
+    extraHTTPHeaders: { 'x-test-user': 'e2e_signature' },
+    ...(process.env.RECORD === '1' ? { recordVideo: { dir: join(ROOT, 'docs', 'evidence'), size: { width: 1280, height: 800 } } } : {}),
+  });
+  await ctx.addInitScript(() => localStorage.setItem('fracture:tutorial', '1'));
+  const page = await ctx.newPage();
+  page.on('pageerror', (e) => pageErrors.push(`signature: ${e.message}`));
+  await bootHome(page);
+  check('home leads with the signature challenge', (await page.locator('#home .daily').first().getAttribute('id')) === 'h-signature');
+  await page.click('#h-signature');
+  await page.waitForTimeout(1500);
+  check('signature starts with both worlds in view', (await snap(page)).puzzle === SIGNATURE.id && ((await page.getAttribute('#realm-chips button[data-r="all"]', 'aria-pressed')) ?? '') === 'true');
+  await page.screenshot({ path: join(SHOTS, 'desktop-17-signature-start.png') });
+  await page.mouse.click(640, 120); // dismiss the short intro
+  const p = SIGNATURE;
+  for (const m of [{ t: 'rot', s: 3, ccw: true }, { t: 'rot', s: 21 }, { t: 'swap', a: 21, b: 22 }] as Move[]) await playReality(page, p, m);
+  await page.keyboard.press('0');
+  await page.waitForTimeout(700);
+  await page.keyboard.press('t');
+  await page.waitForTimeout(400);
+  const warn = (await page.textContent('#coach')) ?? '';
+  check('forecast shows both worlds before committing', warn.includes('Infernal') && warn.includes('Cryogenic') && warn.includes('heat lands here'));
+  const coolEmber = warn.slice(warn.indexOf('Cool Infernal'), warn.indexOf('Cool Cryogenic'));
+  check('forecast warns: cooling Ember thaws Frost but burns its forest', coolEmber.includes('spring thaws') && coolEmber.includes('Forest burns'), coolEmber.slice(0, 300));
+  await page.hover('.fc-opt[data-r="0"]');
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: join(SHOTS, 'desktop-18-paradox-forecast.png') });
+  await page.click('.fc-cancel');
+  check('forecast commits nothing until chosen', (await snap(page)).moves === 3);
+  await playReality(page, p, { t: 'rot', s: 23 });
+  await page.keyboard.press('0');
+  await page.waitForTimeout(700);
+  await page.keyboard.press('t');
+  await page.waitForTimeout(300);
+  const safe = (await page.textContent('#coach')) ?? '';
+  const coolEmber2 = safe.slice(safe.indexOf('Cool Infernal'), safe.indexOf('Cool Cryogenic'));
+  check('with the vent turned away, Frost no longer burns', coolEmber2.includes('spring thaws') && !coolEmber2.includes('burns'), coolEmber2.slice(0, 300));
+  await page.click('.fc-opt[data-r="0"]');
+  await page.waitForTimeout(700);
+  await page.screenshot({ path: join(SHOTS, 'desktop-19-heat-crossing.png') });
+  await page.waitForTimeout(1200);
+  check('the heat crossed: Ember cooled, Frost spring thawed', (await snap(page)).moves === 5);
+  await playReality(page, p, { t: 'swap', a: 3, b: 0 });
+  await page.waitForTimeout(1500);
+  const end = await snap(page);
+  check('The Divided Kingdom restored at par through the controls', end.solved && end.moves === p.par);
+  await page.waitForSelector('#result:not([hidden])', { timeout: 15000 }).catch(() => undefined);
+  await page.waitForTimeout(2500);
+  check('server records 3 stars', ((await page.textContent('#result')) ?? '').includes('★★★'));
+  await page.screenshot({ path: join(SHOTS, 'desktop-20-signature-restored.png') });
+  await ctx.close();
+}
+
 async function community(browser: Browser) {
   console.log('community · build → validate → publish → another player solves');
   const maker = await newPage(browser, 'e2e_maker', { skipTutorial: true });
@@ -800,6 +861,7 @@ try {
     await audioScenario(browser, daily);
   }
   if (!only || only === 'realities') await realities(browser);
+  if (!only || only === 'signature') await signature(browser);
 } catch (e) {
   check('scenario completed', false, (e as Error).message.split('\n')[0]);
 } finally {

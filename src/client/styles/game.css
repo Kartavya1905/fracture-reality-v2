@@ -691,8 +691,12 @@ body.reduce-motion * {
 }
 @media (min-width: 900px) {
   .info {
+    top: auto; /* an earlier rule pins it to the top; both at once stretched it full height */
+    right: auto;
     left: 20px;
     bottom: 24px;
+    max-height: 46vh;
+    overflow: auto;
   }
   .objectives {
     top: 66px;
@@ -1197,4 +1201,20 @@ body.reality-sky {
 }
 .forecast .fc-cancel {
   justify-self: center;
+}
+.drag-note {
+  position: fixed;
+  top: 110px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 12;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: rgba(40, 20, 70, 0.9);
+  border: 1px solid #c58cff;
+  font-size: 13px;
+  pointer-events: none;
+}
+.drag-note[hidden] {
+  display: none;
 }
