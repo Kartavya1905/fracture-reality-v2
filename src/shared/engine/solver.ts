@@ -1,6 +1,14 @@
-import { applyMove, canonicalKey, validateMove } from './moves';
-import { lastEvent, occupancy, simulate } from './sim';
-import type { BoardState, Move, PuzzleDef } from './types';
+import { applyMove, canonicalKey, replay, validateMove } from './moves';
+import { initialState, lastEvent, occupancy, simulate } from './sim';
+import type { BoardState, Move, PuzzleDef, SimResult } from './types';
+
+/**
+ * What a search aims for. `solved`: every required objective (1 star, and par is the fewest moves to it).
+ * `perfect`: solved with every bonus objective too, the 3-star world (par itself is judged by move count).
+ */
+export type Goal = 'solved' | 'perfect';
+export const meetsGoal = (puzzle: PuzzleDef, sim: SimResult, goal: Goal) =>
+  sim.solved && (goal === 'solved' || puzzle.optional.every((o, i) => o.kind === 'par' || sim.objectives.optional[i]));
 
 export function legalMoves(puzzle: PuzzleDef, state: BoardState, made = 0): Move[] {
   const occ = occupancy(state);
@@ -64,7 +72,7 @@ export type SolveResult = {
 export function solve(
   puzzle: PuzzleDef,
   start: BoardState,
-  opts: { maxNodes?: number; enumerate?: boolean; made?: number } = {}
+  opts: { maxNodes?: number; enumerate?: boolean; made?: number; goal?: Goal; accept?: (s: BoardState, made: number) => boolean } = {}
 ): SolveResult {
   const maxNodes = opts.maxNodes ?? 250_000;
   const seen = new Map<string, { prev: string | null; move: Move | null }>();
@@ -81,7 +89,8 @@ export function solve(
   const end = lastEvent(puzzle);
   // Time only matters until the last crumbling event.
   const keyOf = (s: BoardState, d: number) => (timed ? `${Math.min(d, end)}#` : '') + canonicalKey(puzzle, s);
-  const isSolved = (s: BoardState, d = 0) => simulate(puzzle, s, d).solved;
+  const goal = opts.goal ?? 'solved';
+  const isSolved = (s: BoardState, d = 0) => !!opts.accept?.(s, d) || meetsGoal(puzzle, simulate(puzzle, s, d), goal);
   if (isSolved(start, base)) {
     par = 0;
     goalKey = startKey;
@@ -145,10 +154,67 @@ function pathTo(seen: Map<string, { prev: string | null; move: Move | null }>, k
   return path.reverse();
 }
 
-/** Next move along a shortest path from `state`, for hints. */
-export function hintMove(puzzle: PuzzleDef, state: BoardState, maxNodes = 120_000, made = 0): Move | null {
-  const r = solve(puzzle, state, { maxNodes, made });
-  return r.path[0] ?? null;
+/** The level's verified solution as a route: board layouts along it, keyed for lookup. */
+type Guide = { moves: Move[]; at: Map<string, number>; perfect: boolean };
+const guides = new WeakMap<object, Guide | null>();
+function guideOf(puzzle: PuzzleDef & { solution?: Move[] }): Guide | null {
+  if (guides.has(puzzle)) return guides.get(puzzle)!;
+  let g: Guide | null = null;
+  const moves = puzzle.solution;
+  if (moves?.length) {
+    try {
+      let st = initialState(puzzle);
+      const at = new Map<string, number>([[canonicalKey(puzzle, st), 0]]);
+      moves.forEach((m, i) => {
+        st = applyMove(puzzle, st, m, i);
+        at.set(canonicalKey(puzzle, st), i + 1); // a board met twice continues from its later visit
+      });
+      const end = simulate(puzzle, replay(puzzle, initialState(puzzle), moves), moves.length);
+      if (end.solved) g = { moves, at, perfect: meetsGoal(puzzle, end, 'perfect') };
+    } catch {
+      g = null;
+    }
+  }
+  guides.set(puzzle, g);
+  return g;
+}
+
+/**
+ * Next move for a hint. Hints aim for 3 stars: a world that is restored *and* meets every bonus objective,
+ * within par (plus `slack` moves, for daily scoring where a bonus outweighs a few moves over par).
+ *
+ * Every shipped level carries a verified solution, so the hint first follows that route: instantly when the
+ * board is on it, otherwise by searching for the nearest way onto it (or straight to a goal). That keeps
+ * hints working on large levels where a search from scratch would run out of budget. Only when the bonus
+ * world is out of reach does the hint settle for the shortest path to a restored world.
+ */
+export function hintMove(puzzle: PuzzleDef & { par?: number; solution?: Move[] }, state: BoardState, maxNodes = 120_000, made = 0, slack = 0): Move | null {
+  const limit = puzzle.par === undefined ? Infinity : puzzle.par + slack;
+  const timed = !!puzzle.events?.length;
+  const g = guideOf(puzzle);
+  // Index of a board on the route; timed levels must also be at the same moment of the crumbling schedule.
+  const onRoute = (s: BoardState, d: number) => {
+    const j = g?.at.get(canonicalKey(puzzle, s));
+    return j === undefined || j >= g!.moves.length || (timed && j !== d) ? -1 : j;
+  };
+  const bonus = puzzle.optional.some((o) => o.kind !== 'par');
+  const here = onRoute(state, made);
+  if (g && here >= 0 && (g.perfect || !bonus) && made + g.moves.length - here <= limit) return g.moves[here]!;
+
+  const reach = (goal: Goal, viaRoute: boolean) => {
+    const r = solve(puzzle, state, { maxNodes, made, goal, ...(viaRoute ? { accept: (s: BoardState, d: number) => onRoute(s, d) >= 0 } : {}) });
+    if (r.par < 0) return null;
+    if (r.par === 0) return here >= 0 ? { move: g!.moves[here]!, total: made + g!.moves.length - here } : null;
+    const end = replay(puzzle, state, r.path);
+    const j = viaRoute ? onRoute(end, made + r.par) : -1;
+    return { move: r.path[0]!, total: made + r.par + (j >= 0 ? g!.moves.length - j : 0) };
+  };
+  if (bonus) {
+    const p = reach('perfect', !!g?.perfect);
+    if (p && p.total <= limit) return p.move;
+  }
+  const r = reach('solved', !!g);
+  return r?.move ?? null;
 }
 
 export type OptimizeResult = { best: number; path: Move[]; explored: number; exhausted: boolean };

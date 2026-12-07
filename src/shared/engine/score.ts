@@ -6,6 +6,9 @@ export const SCORE = {
   floor: 100,
 } as const;
 
+/** Moves over par a daily bonus objective is still worth (one bonus outweighs this many penalties). */
+export const BONUS_SLACK = Math.floor(SCORE.optional / SCORE.overParPenalty);
+
 export type ScoreInput = {
   solved: boolean;
   optionalMet: number;

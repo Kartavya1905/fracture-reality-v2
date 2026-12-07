@@ -1,6 +1,6 @@
 import type { ArchiveResponse, CompleteResponse, Community, HintResponse, Progress } from '../../shared/api';
 import { canonicalKey, encodeState, parseMoves, replay, shortHash } from '../../shared/engine/moves';
-import { computeScore, nextStreak } from '../../shared/engine/score';
+import { BONUS_SLACK, computeScore, nextStreak } from '../../shared/engine/score';
 import { initialState, simulate } from '../../shared/engine/sim';
 import { hintMove } from '../../shared/engine/solver';
 import type { GeneratedPuzzle } from '../../shared/engine/types';
@@ -154,7 +154,7 @@ export async function requestHint(store: Store, day: string, userId: string | nu
     hints = done ? num(await store.hGet(k.hints(day), userId)) : await store.hIncrBy(k.hints(day), userId, 1);
     await store.expire(k.hints(day), DAY_TTL);
   }
-  return { type: 'hint', move: hintMove(puzzle, state), hints };
+  return { type: 'hint', move: hintMove(puzzle, state, 120_000, moves.length, BONUS_SLACK), hints };
 }
 
 /**

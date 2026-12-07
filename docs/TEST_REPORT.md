@@ -1,13 +1,14 @@
 # Test report
 
-Last full run: 2026-12-07 (UTC), Windows 11, Node 24, after making level saves survive server failures (and, before it, the spatial audio system,, before it, two-way turning, tap-only selection, the Move button and drag-and-drop).
+Last full run: 2026-12-07 (UTC), Windows 11, Node 24, after fixing pars and hints so every star level can be 3-starred (and, before it, level saves that survive server failures, the spatial audio system,, before it, two-way turning, tap-only selection, the Move button and drag-and-drop).
 
 | Suite | Command | Result |
 | --- | --- | --- |
 | Types | `npm run test:types` | clean |
 | Lint | `npm run lint` | clean |
-| Unit + integration | `npm test` | **92 / 92 pass** (engine 27, capacity 12, content 9, modes 8, server 13, audio 17, records 6) |
+| Unit + integration | `npm test` | **95 / 95 pass** (engine 27, capacity 12, content 12, modes 8, server 13, audio 17, records 6) |
 | Content generation | `npm run content` | 60 campaign + 60 daily + 10 architect + 8 survival + tutorial, each replay-verified as it is written |
+| Stars and hints | `node --import tsx scripts/validation/audit-stars.ts` | **128 / 128 levels pass**: on all 60 campaign and 8 survival levels, following the hints gives 3★ in exactly par moves; on all 60 daily worlds the hints finish and collect every bonus reachable within par + 6 |
 | Model contract | `npm run models:check` | **9 / 9 GLBs pass** (2,393 KB) |
 | End-to-end | `npm run build && npm run test:e2e` | **96 / 96 checks pass** (including 39 audio checks and 8 save-failure checks) |
 | Audio assets | `node --import tsx scripts/validation/audio-report.ts` | 27 loops + 3 extras, peak ≤ 0.95, seamless; 0 bytes bundled (`docs/AUDIO_MANIFEST.md`) |
@@ -15,6 +16,8 @@ Last full run: 2026-12-07 (UTC), Windows 11, Node 24, after making level saves s
 
 ## Expansion coverage
 **Capacity** (`tests/capacity.test.ts`): pass-through amounts (3 → 2 → 1), desert shortage, mill power and pass-through, flooding when streams merge above 4, drought and monsoon, heat melting ice, heatwave scorching, no flow without a source (200 random worlds), conservation, villages missing a resource, survival crumbling and the solver, the architect budget and optimiser.
+
+**Stars and hints** (`tests/content.test.ts`, `scripts/validation/audit-stars.ts`): every campaign, survival and tutorial stored solution earns 3★ in exactly par moves; par equals a fresh 3★ search on chapters 1–2; pressing Hint and following it gives 3★ in par moves on chapters 1–2 and every survival level (the audit covers all 128 levels). Fixed on 2026-12-07: hints used to aim only at a restored world, so they could finish within par but miss the bonus (2★). c2-8 needed 4 moves for 3★ with par 3. Survival s5, s6 and s8 had a harmony bonus that crumbling ground makes impossible. Hints found nothing on large chapter 4–6 levels and on daily d42, and some known-solution pars were longer than needed (c4-7, c4-9, c5-6, c5-7, c6-5, c6-9, c6-10).
 
 **Content** (`tests/content.test.ts`): 6 named chapters × 10 levels, 3 to 18 islands, growing per chapter. Every campaign, daily, architect and survival level replays its stored solution from an unsolved start to a solved world. Mechanics appear gradually (mills from chapter 2, volcanoes from 3, crystals from 5), and at least 5 chapter-2 levels light a village. Fresh BFS confirms the exact pars of chapters 1–2. The architect optimum is reproduced by search, and no two shipped levels share island mix, layout and goals.
 

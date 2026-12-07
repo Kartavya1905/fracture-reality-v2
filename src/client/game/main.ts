@@ -2,7 +2,7 @@ import { navigateTo, showShareSheet, showToast } from '@devvit/web/client';
 import type { ArchiveResponse, CommunityEntry, CompleteResponse, InitResponse, LevelKind, LevelRecord, LevelResult, Profile } from '../../shared/api';
 import { ISLANDS, ISLAND_TYPES, SIDE_NAME, SIDE_VEC } from '../../shared/engine/islands';
 import { decodeState } from '../../shared/engine/moves';
-import { utcDay } from '../../shared/engine/score';
+import { BONUS_SLACK, utcDay } from '../../shared/engine/score';
 import { crumbledSlots, lastEvent } from '../../shared/engine/sim';
 import type { Env, GeneratedPuzzle, IslandType, Move, Objective, PortSide, SimResult } from '../../shared/engine/types';
 import { VARIANTS, architectStars, levelUnlocked, starsFor, unlockedFragments, unlockedVariants, type Variant, type WorldPiece } from '../../shared/progression';
@@ -1444,7 +1444,9 @@ async function hint() {
   try {
     if (mode !== 'daily' || offline) {
       const { hintMove } = await import('../../shared/engine/solver');
-      move = hintMove(ctl.puzzle, ctl.state, 120_000, ctl.moves);
+      // Star levels: the 3-star route within par. Daily score: a bonus is worth a few moves over par.
+      const slack = mode === 'daily' || mode === 'practice' ? BONUS_SLACK : 0;
+      move = hintMove(ctl.puzzle, ctl.state, 120_000, ctl.moves, slack);
     } else {
       const r = await api.hint(ctl.history);
       move = r.move;

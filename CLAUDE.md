@@ -29,4 +29,4 @@ Windows tool PATH quirk: call node as `"C:\Program Files\nodejs\node.exe" --impo
 - Grid: x = east, z = south, north = -z. Rotation counts clockwise quarter turns; three.js `rotation.y = -rot·π/2`.
 - Islands: 10×10, origin bottom-centre, top surface y = 2, slot spacing 12, level height 7.
 - GLB nodes: `static`, `port_<N|E|S|W|D>_<in|out>_<res>`, and animated groups `water_*`, `spin_<axis>_*`, `grow_*`, `glow_*`, `lava_*`, `float_*`, `ice_*`. If you change ports in `islands.ts`, mirror them in the Python `PORTS` dict and run `models:check`.
-- Changing puzzles or the engine means regenerating the puzzle set and re-running the tests (they re-verify par).
+- Changing puzzles or the engine means regenerating the puzzle set and re-running the tests (they re-verify par). After `npm run content`, run `node --import tsx scripts/validation/fix-stars.ts` (par = fewest moves to 3 stars, impossible bonuses removed) and `scripts/validation/audit-stars.ts` (following the hints must give 3 stars in par moves on every star level).

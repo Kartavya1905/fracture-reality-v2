@@ -1,11 +1,14 @@
 /**
  * Every shipped level is re-validated from content.json: the stored solution must replay to a
- * solved world from an unsolved start, par must not exceed it, and levels must be distinct.
+ * solved world from an unsolved start, par must not exceed it, and levels must be distinct. Star-rated
+ * levels must also be 3-starrable: the stored solution earns 3 stars in exactly par moves.
  */
 import { describe, expect, it } from 'vitest';
 import { replay } from '../src/shared/engine/moves';
 import { initialState, lastEvent, simulate } from '../src/shared/engine/sim';
-import { optimize, solve } from '../src/shared/engine/solver';
+import { applyMove } from '../src/shared/engine/moves';
+import { hintMove, optimize, solve } from '../src/shared/engine/solver';
+import { starsFor } from '../src/shared/progression';
 import type { PuzzleDef } from '../src/shared/engine/types';
 import { ARCHITECT, CAMPAIGN, CHAPTERS, DAILY, SURVIVAL, TUTORIAL_PUZZLE, type Level } from '../src/shared/puzzles/daily';
 
@@ -17,6 +20,24 @@ function solvable(l: Level) {
   const end = replay(l, start, l.solution);
   expect(simulate(l, end, l.solution.length).solved, `${l.id} solution`).toBe(true);
   expect(l.solution.length, `${l.id} par`).toBe(l.par);
+}
+
+/** Stars earned by the stored solution, scored exactly as the server does. */
+function storedStars(l: Level) {
+  const end = replay(l, initialState(l), l.solution);
+  return starsFor(l, simulate(l, end, l.solution.length, l.par), l.solution.length);
+}
+
+/** Plays a level by pressing Hint and doing what it says, like a player would. */
+function followHints(l: Level) {
+  let s = initialState(l);
+  let n = 0;
+  while (!simulate(l, s, n, l.par).solved && n < l.par + 6) {
+    const m = hintMove(l, s, 120_000, n);
+    if (!m) break;
+    s = applyMove(l, s, m, n++);
+  }
+  return { stars: starsFor(l, simulate(l, s, n, l.par), n), moves: n };
 }
 
 describe('campaign', () => {
@@ -49,9 +70,17 @@ describe('campaign', () => {
     expect(lit.length).toBeGreaterThanOrEqual(5);
   });
 
-  it('exact pars are confirmed by a fresh search on the early chapters', () => {
-    for (const l of CAMPAIGN.filter((x) => x.exact && x.chapter! <= 2)) expect(solve(l, initialState(l), { maxNodes: 300_000 }).par, l.id).toBe(l.par);
+  it('every level can be 3-starred: the stored solution earns 3 stars in exactly par moves', () => {
+    for (const l of [...CAMPAIGN, ...SURVIVAL, TUTORIAL_PUZZLE as Level]) expect(storedStars(l), l.id).toBe(3);
   });
+
+  it('par is the fewest moves to 3 stars, confirmed by a fresh search on the early chapters', () => {
+    for (const l of CAMPAIGN.filter((x) => x.exact && x.chapter! <= 2)) expect(solve(l, initialState(l), { maxNodes: 300_000, goal: 'perfect' }).par, l.id).toBe(l.par);
+  });
+
+  it('following the hints earns 3 stars within par (chapters 1-2 and c2-8, which used to stop at 2)', () => {
+    for (const l of CAMPAIGN.filter((x) => x.chapter! <= 2)) expect(followHints(l), l.id).toEqual({ stars: 3, moves: l.par });
+  }, 120_000);
 });
 
 describe('daily, challenges and uniqueness', () => {
@@ -74,6 +103,10 @@ describe('daily, challenges and uniqueness', () => {
     const o = optimize(ARCHITECT[0]!, initialState(ARCHITECT[0]!), 500_000);
     expect(o.best).toBe(ARCHITECT[0]!.best);
   });
+
+  it('survival: following the hints earns 3 stars within par', () => {
+    for (const s of SURVIVAL) expect(followHints(s), s.id).toEqual({ stars: 3, moves: s.par });
+  }, 120_000);
 
   it('survival levels crumble ground and are solvable before the end', () => {
     expect(SURVIVAL).toHaveLength(8);
