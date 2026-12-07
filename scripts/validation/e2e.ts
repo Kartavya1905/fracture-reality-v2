@@ -168,6 +168,22 @@ async function desktop(browser: Browser, daily: GeneratedPuzzle) {
   await page.click('#banner button');
   await page.waitForTimeout(500);
   check('back to practice from inspect', (await snap(page)).mode === 'practice');
+  await page.keyboard.press('h');
+  await page.waitForTimeout(1500);
+  check('hint suggests a move (local solver in practice)', ((await page.textContent('#coach')) ?? '').startsWith('Hint:'));
+  const swap = path.find((m): m is Extract<Move, { t: 'swap' }> => m.t === 'swap');
+  if (swap) {
+    await page.keyboard.press('Escape');
+    const proj = (s: number) => page.evaluate((x) => (window as unknown as { __fracture: { project(s: number): { x: number; y: number } } }).__fracture.project(x), s);
+    const [a, b] = [await proj(swap.a), await proj(swap.b)];
+    const before = (await snap(page)).moves;
+    await page.mouse.move(a.x, a.y);
+    await page.mouse.down();
+    await page.mouse.move(b.x, b.y, { steps: 12 });
+    await page.mouse.up();
+    await page.waitForTimeout(500);
+    check('drag-and-drop moves an island', (await snap(page)).moves === before + 1);
+  }
   await play(page, path[0]!, false);
   await page.click('#reset-btn');
   await page.waitForTimeout(400);

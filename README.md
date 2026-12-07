@@ -1,0 +1,71 @@
+# FRACTURE: Rebuild Reality
+
+A daily 3D environmental puzzle for Reddit, built on Devvit Web and Three.js.
+
+The world has shattered into floating islands. Every island has terminals on its edges: water, heat, power, food, timber, minerals, crystal light. Rotate and move the islands so the terminals line up. Water runs from the waterfall through the forest to the desert, heat melts the glacier, the mill wakes, the village lights up. Each island restores to full colour the moment its needs are met.
+
+Everyone on Reddit gets the same world each day (UTC). Solve it in as few moves as you can, then see how many distinct restorations the community found and whether you were the first to discover yours.
+
+## How to play
+
+| Action | Touch / mouse | Keyboard |
+| --- | --- | --- |
+| Select an island | Tap it | `[` `]` cycle |
+| Rotate 90° | Tap it again, or **Rotate** | `R` |
+| Move or swap | Tap the destination, or drag | Arrow keys |
+| Deselect | Tap empty sky | `Esc` |
+| Undo / redo | Buttons | `Z` / `Y` |
+| Hint (costs points) | **Hint** | `H` |
+| Orbit / zoom | Drag empty space, pinch / wheel | |
+
+Anchored islands (bronze chains) cannot move. A dashed ring on a terminal means that input is still unmet.
+
+## Reddit-native features
+
+- **One world per day** for everyone, posted automatically by the scheduler at 00:05 UTC (or by a moderator menu action).
+- **World Archive**: every distinct solution players find is recorded, with the first discoverer credited. It stays hidden until you solve the puzzle (spoiler protection).
+- **Daily leaderboard** and streaks, all scored on the server by replaying your moves.
+- **Comment my result**: a user-triggered button posts a spoiler-free score reply under the pinned daily thread, as you. Nothing is posted automatically on a player's behalf.
+- **Share** and **Subscribe** actions.
+
+## Tech
+
+- Devvit Web 0.15 (Hono server, Redis, Scheduler), Three.js r187, Vite, TypeScript.
+- Nine original low-poly island models generated procedurally in Blender 4.5 (`scripts/blender/build_islands.py`) and exported as GLB. No external or paid assets, and no CDN at runtime.
+- Deterministic graph simulation shared by the client and server (`src/shared/engine`). The server replays moves and never trusts a client-reported result.
+- 16 hand-designed daily puzzles. Each one is checked by an exhaustive BFS solver that proves the par and counts every distinct solution.
+
+## Develop
+
+Requires Node 24+. Blender 4.5 is needed only to rebuild the models.
+
+```bash
+npm install
+npm run build          # client + server into dist/
+npm run serve:local    # local harness on http://localhost:5317/game.html (in-memory store)
+npm test               # unit + integration (Vitest)
+npm run test:e2e       # headless Edge end-to-end against the local harness
+npm run models:check   # validates the GLBs against the port definitions
+npm run puzzles        # regenerates and re-verifies the puzzle set (~9 min)
+npm run models         # rebuilds the GLBs in Blender (add -- --hero for the splash art)
+```
+
+On Reddit: `npx devvit login`, then `npx devvit upload` and `npx devvit playtest <your-test-subreddit>`. This project never runs `devvit publish`.
+
+## Layout
+
+```
+src/shared/engine     simulation, moves, solver, scoring (pure, shared)
+src/shared/puzzles    puzzle templates, generated set, daily rotation
+src/server            Devvit routes + server core (Redis-backed)
+src/client            splash + game pages, Three.js renderer, UI
+scripts/blender       procedural island models
+scripts/validation    puzzle generator, model validator, e2e runner
+scripts/dev           local harness
+assets/references     original concept art (read-only)
+docs/                 design, status, assets, tests, submission
+```
+
+## Credits
+
+Game design, concept art and direction by Kartavya (GitHub: Kartavya1905). Built with Claude Code. The 3D models, code and audio (synthesised at runtime with WebAudio) are original to this project. Built on Reddit's Devvit Three.js template (BSD-3-Clause).
