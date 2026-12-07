@@ -1,4 +1,4 @@
-import type { IslandType, Objective, PuzzleDef } from '../engine/types';
+import type { CrumbleEvent, Env, IslandType, Objective, PuzzleDef, PuzzleMode } from '../engine/types';
 
 /**
  * Handcrafted SOLVED layouts. The generator scrambles each one, verifies it, and computes par.
@@ -15,9 +15,16 @@ export type Template = {
   islands: string[];
   required: Objective[];
   optional: Objective[];
+  env?: Env;
+  mode?: PuzzleMode;
+  budget?: number;
+  /** Survival: "move:x,z[,level]" crumbling schedule. */
+  events?: string[];
+  chapter?: number;
+  teach?: string;
 };
 
-const grid = (w: number, h: number, skip: string[] = []): string[] => {
+export const grid = (w: number, h: number, skip: string[] = []): string[] => {
   const out: string[] = [];
   for (let z = 0; z < h; z++) for (let x = 0; x < w; x++) if (!skip.includes(`${x},${z}`)) out.push(`${x},${z}`);
   return out;
@@ -33,7 +40,7 @@ export const TUTORIAL: Template = {
   story: 'Turn the forest so its channel faces the waterfall.',
   difficulty: 1,
   slots: ['0,0', '1,0', '2,0'],
-  islands: ['waterfall 0,0 3 F', 'forest 1,0 0', 'desert 2,0 0 F'],
+  islands: ['waterfall 0,0 3 F', 'forest 1,0 3', 'desert 2,0 0 F'],
   required: [act('forest')],
   optional: [act('desert')],
 };
@@ -275,5 +282,18 @@ export function buildPuzzle(t: Template): PuzzleDef {
     islands,
     required: t.required,
     optional: t.optional,
+    ...(t.env && t.env !== 'calm' ? { env: t.env } : {}),
+    ...(t.mode && t.mode !== 'puzzle' ? { mode: t.mode } : {}),
+    ...(t.budget !== undefined ? { budget: t.budget } : {}),
+    ...(t.events?.length
+      ? {
+          events: t.events.map((e): CrumbleEvent => {
+            const [mv, pos] = e.split(':');
+            return { move: Number(mv), slot: findSlot(pos!) };
+          }),
+        }
+      : {}),
+    ...(t.chapter !== undefined ? { chapter: t.chapter } : {}),
+    ...(t.teach ? { teach: t.teach } : {}),
   };
 }

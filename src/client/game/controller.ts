@@ -60,21 +60,22 @@ export class Controller {
 
   /** Result of a hypothetical move, for connection previews. */
   preview(m: Move): SimResult | null {
-    if (validateMove(this.puzzle, this.state, m)) return null;
-    return simulate(this.puzzle, applyMove(this.puzzle, this.state, m), this.moves + 1, this.puzzle.par);
+    if (validateMove(this.puzzle, this.state, m, this.moves)) return null;
+    return simulate(this.puzzle, applyMove(this.puzzle, this.state, m, this.moves), this.moves + 1, this.puzzle.par);
   }
 
   canMove(m: Move): boolean {
-    return validateMove(this.puzzle, this.state, m) === null;
+    return validateMove(this.puzzle, this.state, m, this.moves) === null;
   }
 
   play(m: Move): boolean {
-    const err = validateMove(this.puzzle, this.state, m);
+    const err = validateMove(this.puzzle, this.state, m, this.moves);
     if (err) {
-      this.emit({ type: 'invalid', reason: err === 'fixed' ? 'That island is anchored in place.' : 'Not a valid move.' });
+      const reason: Record<string, string> = { fixed: 'That island is anchored in place.', budget: 'No moves left in the budget.', crumbled: 'That ground has crumbled away.' };
+      this.emit({ type: 'invalid', reason: reason[err] ?? 'Not a valid move.' });
       return false;
     }
-    this.state = applyMove(this.puzzle, this.state, m);
+    this.state = applyMove(this.puzzle, this.state, m, this.moves);
     this.history.push(m);
     this.redoStack = [];
     if (m.t === 'swap') this.selected = m.b;
@@ -95,7 +96,7 @@ export class Controller {
   redo() {
     const m = this.redoStack.pop();
     if (!m) return;
-    this.state = applyMove(this.puzzle, this.state, m);
+    this.state = applyMove(this.puzzle, this.state, m, this.moves);
     this.history.push(m);
     this.recompute();
     this.emit({ type: 'state', move: m, undo: false });

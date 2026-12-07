@@ -1,5 +1,5 @@
 import { portSignature } from './islands';
-import { occupancy } from './sim';
+import { crumbledSlots, lastEvent, occupancy } from './sim';
 import type { BoardState, Move, PuzzleDef } from './types';
 
 export const MAX_MOVES = 200;
@@ -8,10 +8,14 @@ export function cloneState(s: BoardState): BoardState {
   return { slot: [...s.slot], rot: [...s.rot] };
 }
 
-export type MoveError = 'bad-slot' | 'empty' | 'fixed' | 'same' | 'malformed';
+export type MoveError = 'bad-slot' | 'empty' | 'fixed' | 'same' | 'malformed' | 'crumbled' | 'budget' | 'no-wait';
 
-export function validateMove(puzzle: PuzzleDef, state: BoardState, m: Move): MoveError | null {
-  const has = (id: number) => puzzle.slots.some((s) => s.id === id);
+/** `made` = moves already played (survival events and architect budgets depend on it). */
+export function validateMove(puzzle: PuzzleDef, state: BoardState, m: Move, made = 0): MoveError | null {
+  if (puzzle.budget !== undefined && made >= puzzle.budget) return 'budget';
+  if (m.t === 'wait') return puzzle.events?.length && made < lastEvent(puzzle) ? null : 'no-wait';
+  const gone = crumbledSlots(puzzle, made);
+  const has = (id: number) => puzzle.slots.some((s) => s.id === id) && !gone.has(id);
   const occ = occupancy(state);
   if (m.t === 'rot') {
     if (!Number.isInteger(m.s) || !has(m.s)) return 'bad-slot';
@@ -33,13 +37,15 @@ export function validateMove(puzzle: PuzzleDef, state: BoardState, m: Move): Mov
   return 'malformed';
 }
 
-/** Returns a new state, or throws on an illegal move. */
-export function applyMove(puzzle: PuzzleDef, state: BoardState, m: Move): BoardState {
-  const err = validateMove(puzzle, state, m);
+/** Returns a new state, or throws on an illegal move. Crumbling events for move `made + 1` apply afterwards. */
+export function applyMove(puzzle: PuzzleDef, state: BoardState, m: Move, made = 0): BoardState {
+  const err = validateMove(puzzle, state, m, made);
   if (err) throw new Error(`illegal move: ${err}`);
   const next = cloneState(state);
   const occ = occupancy(state);
-  if (m.t === 'rot') {
+  if (m.t === 'wait') {
+    // time passes
+  } else if (m.t === 'rot') {
     const i = occ.get(m.s)!;
     next.rot[i] = ((next.rot[i] ?? 0) + 1) % 4;
   } else {
@@ -48,12 +54,17 @@ export function applyMove(puzzle: PuzzleDef, state: BoardState, m: Move): BoardS
     next.slot[ia] = m.b;
     if (ib !== undefined) next.slot[ib] = m.a;
   }
+  for (const e of puzzle.events ?? []) {
+    if (e.move !== made + 1) continue;
+    const i = next.slot.indexOf(e.slot);
+    if (i >= 0) next.slot[i] = -1; // the island falls into the void
+  }
   return next;
 }
 
 export function replay(puzzle: PuzzleDef, start: BoardState, moves: readonly Move[]): BoardState {
   if (moves.length > MAX_MOVES) throw new Error('too many moves');
-  return moves.reduce((s, m) => applyMove(puzzle, s, m), start);
+  return moves.reduce((s, m, k) => applyMove(puzzle, s, m, k), start);
 }
 
 /** Parses untrusted JSON into moves, or null when malformed. */
@@ -63,7 +74,8 @@ export function parseMoves(input: unknown): Move[] | null {
   for (const raw of input) {
     if (typeof raw !== 'object' || raw === null) return null;
     const r = raw as Record<string, unknown>;
-    if (r.t === 'rot' && typeof r.s === 'number') out.push({ t: 'rot', s: r.s });
+    if (r.t === 'wait') out.push({ t: 'wait' });
+    else if (r.t === 'rot' && typeof r.s === 'number') out.push({ t: 'rot', s: r.s });
     else if (r.t === 'swap' && typeof r.a === 'number' && typeof r.b === 'number') out.push({ t: 'swap', a: r.a, b: r.b });
     else return null;
   }
@@ -77,7 +89,8 @@ export function parseMoves(input: unknown): Move[] | null {
 export function canonicalKey(puzzle: PuzzleDef, state: BoardState): string {
   const parts: string[] = [];
   puzzle.islands.forEach((isl, i) => {
-    parts.push(`${state.slot[i]}:${isl.type}:${portSignature(isl.type, state.rot[i] ?? 0)}`);
+    const slot = state.slot[i] ?? -1;
+    parts.push(slot < 0 ? `x:${isl.type}` : `${slot}:${isl.type}:${portSignature(isl.type, state.rot[i] ?? 0)}`);
   });
   return parts.sort().join('|');
 }
@@ -104,10 +117,11 @@ export function decodeState(puzzle: PuzzleDef, code: string): BoardState | null 
   const rot: number[] = [];
   for (const p of parts) {
     const [a, b] = p.split('.').map(Number);
-    if (!Number.isInteger(a) || !Number.isInteger(b) || !puzzle.slots.some((s) => s.id === a)) return null;
+    if (!Number.isInteger(a) || !Number.isInteger(b) || (a !== -1 && !puzzle.slots.some((s) => s.id === a))) return null;
     slot.push(a!);
     rot.push(((b! % 4) + 4) % 4);
   }
-  if (new Set(slot).size !== slot.length) return null;
+  const placed = slot.filter((x) => x >= 0);
+  if (new Set(placed).size !== placed.length) return null;
   return { slot, rot };
 }

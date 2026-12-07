@@ -18,6 +18,18 @@ import {
   saveProgress,
 } from '../../src/server/core/game';
 import { MemoryStore } from '../../src/server/core/memoryStore';
+import {
+  architectLeaders,
+  communitySolutions,
+  completeCommunity,
+  completeLevel,
+  getCommunity,
+  getProfile,
+  listCommunity,
+  publishPuzzle,
+  saveWorld,
+  type LevelKind,
+} from '../../src/server/core/modes';
 
 const store = new MemoryStore();
 const port = Number(process.env.PORT ?? 5317);
@@ -86,6 +98,43 @@ app.get('/api/archive', async (c) => {
   }
 });
 app.post('/api/comment', (c) => c.json({ ok: true }));
+const uid = (c: Parameters<typeof userFrom>[0]) => {
+  const u = userFrom(c);
+  return u ? { id: `t2_${u}`, name: u } : null;
+};
+const need = (c: Parameters<typeof userFrom>[0]) => {
+  const u = uid(c);
+  if (!u) throw new GameError('forbidden', 'Log in to Reddit first.');
+  return u;
+};
+const wrap = (fn: (c: Parameters<Parameters<typeof app.get>[1]>[0]) => Promise<unknown>) => async (c: Parameters<Parameters<typeof app.get>[1]>[0]) => {
+  try {
+    return c.json((await fn(c)) as object);
+  } catch (e) {
+    return fail(e);
+  }
+};
+app.get('/api/profile', wrap(async (c) => getProfile(store, uid(c)?.id ?? null)));
+app.post('/api/level', wrap(async (c) => {
+  const u = need(c);
+  const b = await c.req.json();
+  return completeLevel(store, u.id, u.name, b.kind as LevelKind, b.id, b.moves);
+}));
+app.get('/api/architect/:id', wrap(async (c) => ({ leaders: await architectLeaders(store, c.req.param('id')) })));
+app.post('/api/world', wrap(async (c) => ({ world: await saveWorld(store, need(c).id, (await c.req.json()).world) })));
+app.get('/api/community', wrap(async (c) => ({ puzzles: await listCommunity(store, Number(c.req.query('offset') ?? 0) || 0) })));
+app.get('/api/community/:id', wrap(async (c) => getCommunity(store, c.req.param('id'), uid(c)?.id ?? null, c.req.query('play') === '1')));
+app.get('/api/community/:id/solutions', wrap(async (c) => ({ solutions: await communitySolutions(store, c.req.param('id'), uid(c)?.id ?? null) })));
+app.post('/api/community', wrap(async (c) => {
+  const u = need(c);
+  const b = await c.req.json();
+  return publishPuzzle(store, u.id, u.name, day, b.puzzle, b.solution);
+}));
+app.post('/api/community/:id/complete', wrap(async (c) => {
+  const u = need(c);
+  return completeCommunity(store, c.req.param('id'), u.id, u.name, (await c.req.json()).moves);
+}));
+app.post('/api/community/:id/comment', wrap(async (c) => (need(c), { ok: true })));
 app.post('/api/subscribe', (c) => c.json({ ok: true }));
 app.get('/', (c) => c.redirect('/game.html'));
 app.use('/*', serveStatic({ root: './dist/client' }));

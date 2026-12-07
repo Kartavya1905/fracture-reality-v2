@@ -1,43 +1,44 @@
 # Game design
 
 ## Fantasy and loop
-A broken world of floating islands. Each day brings one shattered world, the same for everyone. You restore it by rotating and moving islands until their resource terminals connect. Restored islands bloom from grey to full colour, wheels spin, water flows, the village lights up. Then you compare your solution with the community's.
+A broken world of floating islands. You restore it by rotating and moving islands until their resource terminals connect and enough of each resource reaches the islands that need it. Restored islands bloom from grey to full colour, wheels spin, water flows, villages light up.
 
-Loop: **read the terminals → plan a chain → move or rotate → watch the flow → restore everything → compare in the World Archive**.
+Loop: **read the terminals → count the flow → move or rotate → watch it propagate → restore → compare with the community**.
 
-## Islands
-| Island | Needs | Gives | Notes |
+## Start screen
+Daily Fracture is the large primary card (world number, title, status, streak). Below it: Campaign, Challenges (Architect, Survival), My World (with Sandbox), Community (play and create), plus World Archive, Settings and How to play. New players get the one-move tutorial first and then the daily.
+
+## Capacity simulation (deterministic)
+Links carry whole units. Every island has fixed production and consumption:
+
+| Island | Needs | Produces / passes | Notes |
 | --- | --- | --- | --- |
-| Waterfall | — | water (side + straight down) | source; pours onto any island directly below |
-| Volcano | — | heat (two opposite sides) | source; on hazard days scorches adjacent forest/farmland on vented sides |
-| Glacier | heat | water | thaws into a river |
-| Watermill | water | water (passes on) + power | |
-| Forest | water | water (passes on) + timber | |
-| Farmland | water | water (passes on) + food | |
-| Desert oasis | water | minerals | |
-| Village | water, power, food | — | timber optional (bonus) |
-| Crystal spire | power | beams its relay input up to 4 slots across gaps | relay input optional |
+| Waterfall | — | 3 water (side) + 2 water (straight down) | drought −1, monsoon +1 |
+| Volcano | — | 2 heat on each of two opposite sides | heatwave or hazard: scorches forest, farm, village it faces |
+| Glacier | 1 heat | 2 water | |
+| Watermill | 2 water | passes all water on, power = min(2, water ÷ 2) | |
+| Forest | 1 water | drinks 1, passes the rest, 1 timber | |
+| Farmland | 1 water | drinks 1, passes the rest, 1 food | floods above 4 water |
+| Desert oasis | 2 water | 1 minerals | |
+| Village | 1 water, 1 power, 1 food | — | timber optional; thriving with water 2+, power 2+, food, timber; floods above 4 |
+| Crystal spire | 1 power | beams up to 2 units of its relay input across gaps | |
 
-## Rules (deterministic)
-- Terminals connect when an output faces a matching input on the adjacent slot, or on the island directly below (D).
-- Water flows down a cascade to lower levels and never uphill.
-- An island is active when all its required inputs are supplied by active islands. Activation is computed as a least fixed point from the sources, so loops never power themselves and resources never duplicate.
-- Scorched islands are inactive.
+- Flow is computed in topological order from the sources. Edges inside a cycle are stalled, so loops never feed themselves and nothing is duplicated.
+- An island is active when every required input has at least its need. Shortages, floods and scorching are shown on the island card (`have/need`) and as thinner, dimmer conduits.
+- A village draws from three different sides, and pass-through islands only pass water straight on, so a living village always needs three separate water lines. The content generator plants a verified 3×3 village layout so chapter 2 onward reliably features them.
+- Prosperity (architect score): glacier 1, mill 2, forest 1, farm 1, oasis 2, village 4, crystal 2 for each active island, +3 for a thriving village.
 
-## Objectives
-- Required: restore specific islands, or deliver a resource to an island.
-- Optional (★): "every island alive", "nothing scorched", "within par".
+## Modes
+- **Daily Fracture**: one world per UTC day, identical for everyone, drawn from 60 validated worlds (two months; each replay-verified, most with exact BFS par and a count of every distinct solution). Score, streak, leaderboard, spoiler-gated World Archive of discoveries, share and an optional user-triggered comment.
+- **Campaign**: 60 levels in six chapters (The Awakening, The Lost Kingdom, Fire and Frost, Mechanical Revolution, The Quantum Realm, The Final Fracture), 3 to 18 islands. Mechanics unlock chapter by chapter, with teaching tips on the levels that introduce them. A level opens when the previous one is done; a chapter opens after 7 levels of the previous one. Stars: 1 restored, 2 within par, 3 within par with every bonus.
+- **Architect**: 10 blueprints with a move budget. Maximise prosperity, press Finish. Stars compare with the best layout an exhaustive search found; a per-blueprint leaderboard.
+- **Survival**: 8 levels whose ground crumbles on a schedule. Red slots fall after your next move and take any island on them. Wait lets time pass.
+- **My World**: a persistent personal board (stored in Redis). Fragments unlock from campaign progress (one per 2 levels) and daily restorations (one per 3); cosmetic styles (autumn, moonlit, golden, ember, aurora) from streaks, chapter 3 and stars. Place, move, rotate and store; it simulates live. No currency and nothing to buy.
+- **Sandbox**: every island type, any condition, no goals, saved nowhere.
+- **Community**: build a solved world in the editor, pick goals it already meets, and FRACTURE anchors the sources, scrambles the rest and searches for the shortest solution. The same validator runs on the client and the server: a puzzle is accepted only with a solution that replays from an unsolved start to a solved world. Players see par, plays and solves; after solving they can explore other players' distinct solutions and, if they choose, post an invitation comment as themselves. Limit: 5 published puzzles per player per day.
 
-## Daily puzzles
-- 16 designed worlds plus a one-move tutorial. The order rotates from World #1 (2026-12-01 UTC); the same date always gives the same world.
-- Each world is scrambled from a verified solved layout with a seeded random walk. An exhaustive BFS proves the exact par and counts every distinct solution: 1 to 2,408 per world. Configurations are compared by a canonical key that treats same-type islands and symmetric rotations as equal.
-- Difficulty ramps over the week, from par 2–3 up to par 7, and adds hazards, cascades and crystal bridges.
-
-## Scoring
-1000 for restoring the world, +250 per optional objective, −40 per move over par, −150 per hint, minimum 100. "Flawless" means at or under par with no hints. Only the first completion of the day counts; replays are practice. Streaks count consecutive days. The leaderboard breaks ties by earlier completion time.
-
-## Community: World Archive
-Every distinct winning configuration becomes a numbered discovery, credited to its first discoverer, with a count of how many players built it. It's spoiler-gated until you solve the world. Players can inspect any discovery in 3D, post a score-only reply in the pinned daily thread through an explicit button, share, and subscribe.
+## Scoring (daily)
+1000 for restoring, +250 per optional objective, −40 per move over par, −150 per hint, minimum 100. Only the first completion of the day counts; replays are practice.
 
 ## Accessibility and comfort
-Resource icons have distinct shapes, not just colours. Reduced motion follows the OS setting or an in-game toggle. Sound is optional. Full keyboard control. Large touch targets. Text explains every island's needs on selection.
+Resource icons have distinct shapes, not just colours. Reduced motion follows the OS setting or an in-game toggle. Sound is optional. Full keyboard control (W waits in survival). Large touch targets. Every island card explains its needs with numbers.

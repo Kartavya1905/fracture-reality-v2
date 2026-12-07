@@ -29,6 +29,8 @@ export type PortDef = {
   /** 'relay' inputs accept any resource (Crystal only). */
   res: Resource | 'relay';
   optional?: boolean;
+  /** Outputs: base production (0 = passes on whatever flows through). Inputs: units needed. */
+  amount?: number;
 };
 
 export type IslandDef = {
@@ -56,7 +58,24 @@ export type Objective =
   | { kind: 'deliver'; res: Resource; to: IslandType }
   | { kind: 'harmony' }
   | { kind: 'par' }
-  | { kind: 'noScorch' };
+  | { kind: 'noScorch' }
+  | { kind: 'noFlood' }
+  /** Total units of a resource produced by active islands. */
+  | { kind: 'produce'; res: Resource; n: number }
+  /** Every village receives water 2+, power 2+, food and timber. */
+  | { kind: 'thrive' }
+  /** Prosperity (architect score) of at least n. */
+  | { kind: 'prosper'; n: number }
+  /** Survival: outlast every crumbling event. */
+  | { kind: 'survive' };
+
+/** Environmental condition that changes production for a whole world. */
+export type Env = 'calm' | 'drought' | 'monsoon' | 'heatwave';
+
+/** Survival: after the player's Nth move (or wait), slot `slot` crumbles and any island on it falls. */
+export type CrumbleEvent = { move: number; slot: number };
+
+export type PuzzleMode = 'puzzle' | 'architect' | 'survival' | 'world';
 
 export type PuzzleDef = {
   id: string;
@@ -68,6 +87,16 @@ export type PuzzleDef = {
   islands: IslandPlacement[];
   required: Objective[];
   optional: Objective[];
+  env?: Env;
+  mode?: PuzzleMode;
+  /** Architect: hard move budget. */
+  budget?: number;
+  /** Survival: crumbling schedule. */
+  events?: CrumbleEvent[];
+  /** Campaign metadata. */
+  chapter?: number;
+  /** One-line teaching note for a newly introduced mechanic. */
+  teach?: string;
 };
 
 export type GeneratedPuzzle = PuzzleDef & {
@@ -77,9 +106,9 @@ export type GeneratedPuzzle = PuzzleDef & {
   stateCount: number;
 };
 
-export type Move = { t: 'swap'; a: number; b: number } | { t: 'rot'; s: number };
+export type Move = { t: 'swap'; a: number; b: number } | { t: 'rot'; s: number } | { t: 'wait' };
 
-/** Mutable board state: island index -> slot and rotation. */
+/** Mutable board state: island index -> slot (-1 = fell into the void) and rotation. */
 export type BoardState = { slot: number[]; rot: number[] };
 
 export type Link = {
@@ -88,7 +117,13 @@ export type Link = {
   res: Resource;
   fromSide: PortSide;
   kind: 'adjacent' | 'cascade' | 'bridge';
+  /** Units carried; 0 when the connection exists but nothing flows. */
+  amount: number;
+  /** Part of a loop: loops never carry anything. */
+  stalled?: boolean;
 };
+
+export type Flow = { res: Resource; have: number; need: number };
 
 export type IslandStatus = {
   id: string;
@@ -96,6 +131,13 @@ export type IslandStatus = {
   scorched: boolean;
   supplied: Resource[];
   missing: Resource[];
+  flooded: boolean;
+  lost: boolean;
+  thriving: boolean;
+  /** Per input: units received vs needed. */
+  inputs: Flow[];
+  /** Units produced per output resource. */
+  outputs: { res: Resource; amount: number }[];
 };
 
 export type SimResult = {
@@ -104,4 +146,6 @@ export type SimResult = {
   delivered: { res: Resource; to: string }[];
   objectives: { required: boolean[]; optional: boolean[] };
   solved: boolean;
+  prosperity: number;
+  produced: Partial<Record<Resource, number>>;
 };

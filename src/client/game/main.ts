@@ -1,15 +1,17 @@
 import { navigateTo, showShareSheet, showToast } from '@devvit/web/client';
-import type { ArchiveResponse, CompleteResponse, InitResponse } from '../../shared/api';
-import { ISLANDS, SIDE_NAME } from '../../shared/engine/islands';
+import type { ArchiveResponse, CommunityEntry, CompleteResponse, InitResponse, LevelKind, LevelRecord, LevelResult, Profile } from '../../shared/api';
+import { ISLANDS, ISLAND_TYPES, SIDE_NAME, SIDE_VEC } from '../../shared/engine/islands';
 import { decodeState } from '../../shared/engine/moves';
 import { utcDay } from '../../shared/engine/score';
-import { SIDE_VEC } from '../../shared/engine/islands';
-import type { GeneratedPuzzle, Move, Objective, PortSide } from '../../shared/engine/types';
-import { TUTORIAL_PUZZLE, dailyPuzzle, worldNumber } from '../../shared/puzzles/daily';
+import { crumbledSlots, lastEvent } from '../../shared/engine/sim';
+import type { Env, GeneratedPuzzle, IslandType, Move, Objective, PortSide } from '../../shared/engine/types';
+import { VARIANTS, architectStars, levelUnlocked, starsFor, unlockedFragments, unlockedVariants, type Variant, type WorldPiece } from '../../shared/progression';
+import { ARCHITECT, CAMPAIGN, CHAPTERS, SURVIVAL, TUTORIAL_PUZZLE, dailyPuzzle, worldNumber, type Level } from '../../shared/puzzles/daily';
 import { World } from '../rendering/world';
 import { RES_LABEL, iconImg } from '../ui/icons';
 import { ApiError, api } from './api';
 import { Sfx } from './audio';
+import { BOARD_MAX, Board, scrambleBoard, suggestGoals, trayCounts, type BoardKind } from './builder';
 import { Controller } from './controller';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -30,12 +32,13 @@ const store = {
   },
 };
 
-type Mode = 'tutorial' | 'daily' | 'practice' | 'inspect';
+type Mode = 'tutorial' | 'daily' | 'practice' | 'inspect' | 'campaign' | 'architect' | 'survival' | 'community' | 'test' | 'build';
 
 const sfx = new Sfx();
 let world: World;
 let ctl: Controller;
 let init: InitResponse;
+let profile: Profile;
 let mode: Mode = 'daily';
 let offline = false;
 let submitted = false;
@@ -43,7 +46,15 @@ let lastResult: CompleteResponse | null = null;
 let hintTarget: Move | null = null;
 let tutorialStep = 0;
 let saveTimer: number | undefined;
+let level: Level | null = null;
+let levelKind: LevelKind | null = null;
+let entry: CommunityEntry | null = null;
+let board: Board | null = null;
+let buildTarget: number | null = null;
+let draft: { puzzle: GeneratedPuzzle; solution: Move[] } | null = null;
+let inspectBack: (() => void) | null = null;
 const prefersReduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+const loggedIn = () => !offline && !!init.username;
 
 function toast(msg: string) {
   const el = $('toast');
@@ -77,6 +88,39 @@ function fatal(msg?: string) {
   f.hidden = false;
 }
 
+const escapeHtml = (s: string) => s.replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]!);
+const stars = (n: number, of = 3) => `<span class="stars" aria-label="${n} of ${of} stars">${'★'.repeat(n)}<i>${'★'.repeat(Math.max(0, of - n))}</i></span>`;
+
+// ---------------------------------------------------------------- local progress (logged out / offline)
+function localLevels(): Record<string, LevelRecord> {
+  try {
+    return JSON.parse(store.get('levels') ?? '{}') as Record<string, LevelRecord>;
+  } catch {
+    return {};
+  }
+}
+function localProfile(): Profile {
+  const levels = localLevels();
+  const done = new Set(Object.keys(levels).filter((k) => k.startsWith('c')));
+  const campaignStars = Object.entries(levels).reduce((a, [k, r]) => a + (k.startsWith('c') ? r.stars : 0), 0);
+  let worldPieces: WorldPiece[] = [];
+  try {
+    worldPieces = JSON.parse(store.get('world') ?? '[]') as WorldPiece[];
+  } catch {
+    /* fresh world */
+  }
+  const total = init?.progress.total ?? 0;
+  return {
+    levels,
+    campaignStars,
+    fragments: unlockedFragments(done.size, total),
+    variants: unlockedVariants({ dailyTotal: total, bestStreak: init?.progress.bestStreak ?? 0, campaignDone: done, campaignStars }),
+    world: worldPieces,
+    daily: { total, streak: init?.progress.streak ?? 0, bestStreak: init?.progress.bestStreak ?? 0 },
+  };
+}
+
+// ---------------------------------------------------------------- boot
 async function boot() {
   if (!hasWebGL()) return fatal();
   applySettings();
@@ -93,9 +137,13 @@ async function boot() {
     init = await api.init();
   } catch (e) {
     offline = true;
-    const day = utcDay();
-    init = offlineInit(day);
+    init = offlineInit(utcDay());
     console.warn('[fracture] offline mode', e);
+  }
+  try {
+    profile = loggedIn() ? await api.profile() : localProfile();
+  } catch {
+    profile = localProfile();
   }
   try {
     await modelLoad;
@@ -103,10 +151,6 @@ async function boot() {
     return fatal('The island models failed to load. Check your connection and reopen the post.');
   }
   bar.style.width = '100%';
-
-  const tutorialDone = store.get('tutorial') === '1' || init.progress.completed || init.progress.saved.length > 0 || init.progress.total > 0;
-  if (!tutorialDone) startTutorial();
-  else startDaily();
 
   world.handlers = {
     tap: onTap,
@@ -123,7 +167,7 @@ async function boot() {
       return true;
     },
     dragHover: (from, slot) => {
-      world.previewLinks(slot === null || slot === from ? null : ctl.preview({ t: 'swap', a: from, b: slot }));
+      world.previewLinks(slot === null || slot === from || mode === 'build' ? null : ctl.preview({ t: 'swap', a: from, b: slot }));
     },
     drop: (from, slot) => {
       world.previewLinks(null);
@@ -132,6 +176,10 @@ async function boot() {
     },
   };
   wireUi();
+
+  const tutorialDone = store.get('tutorial') === '1' || init.progress.completed || init.progress.saved.length > 0 || init.progress.total > 0;
+  if (!tutorialDone) startTutorial();
+  else showHome();
   setTimeout(() => $('loading').classList.add('done'), 250);
 }
 
@@ -152,7 +200,9 @@ function offlineInit(day: string): InitResponse {
 }
 
 function interactive() {
-  return mode !== 'inspect' && !(ctl.solved && mode !== 'practice' && mode !== 'tutorial');
+  if (mode === 'inspect') return false;
+  if (mode === 'build' || mode === 'architect') return true;
+  return !(ctl.solved && mode !== 'practice' && mode !== 'tutorial' && mode !== 'test');
 }
 
 function load(puzzle: GeneratedPuzzle, saved: Move[] = []) {
@@ -174,31 +224,418 @@ function load(puzzle: GeneratedPuzzle, saved: Move[] = []) {
   prevActive = new Set(Object.values(ctl.sim.islands).filter((s) => s.active && !s.scorched).map((s) => s.id));
   submitted = false;
   hintTarget = null;
+  hideOverlays();
+  markSurvival();
+  renderHud();
+  renderBuilder();
+}
+
+function hideOverlays() {
+  for (const id of ['home', 'menu', 'result', 'archive', 'settings']) $(id).hidden = true;
+  document.body.classList.remove('at-home');
+}
+
+// ---------------------------------------------------------------- home & menus
+function showHome() {
+  window.clearTimeout(saveTimer);
+  if (mode === 'build') flushWorld();
+  // The daily world stays alive behind the menu.
+  mode = 'daily';
+  level = null;
+  levelKind = null;
+  entry = null;
+  board = null;
+  if (!ctl || ctl.puzzle.id !== init.puzzle.id) load(init.puzzle, init.progress.completed ? [] : init.progress.saved);
+  coach(null);
+  setBanner(null);
+  $('builder').hidden = true;
+  document.body.classList.remove('building');
+  hideOverlays();
+  document.body.classList.add('at-home');
+  const p = init.progress;
+  const status = p.completed ? `Restored · ${p.score} pts` : p.saved.length ? `In progress · ${p.saved.length} moves` : 'A new world awaits';
+  const chapterDone = (c: number) => CAMPAIGN.filter((l) => l.chapter === c && profile.levels[l.id]).length;
+  const campaignDone = CAMPAIGN.filter((l) => profile.levels[l.id]).length;
+  const h = $('home');
+  h.innerHTML = `<div class="home-card">
+    <div class="mark">FRACTURE</div>
+    <div class="tagline">Rebuild reality, one world a day.</div>
+    <button class="daily" id="h-daily">
+      <span class="eyebrow">Daily Fracture · World #${init.world}</span>
+      <b>${escapeHtml(init.puzzle.title)}</b>
+      <span class="meta">${status}${p.streak ? ` · ${p.streak}-day streak` : ''}</span>
+      <span class="go">${p.completed ? 'Replay' : p.saved.length ? 'Continue' : 'Play'}</span>
+    </button>
+    <div class="home-grid">
+      <button id="h-campaign"><b>Campaign</b><span>${campaignDone}/60 · ${profile.campaignStars}★</span></button>
+      <button id="h-challenges"><b>Challenges</b><span>Architect · Survival</span></button>
+      <button id="h-world"><b>My World</b><span>${profile.world.length} placed · Sandbox</span></button>
+      <button id="h-community"><b>Community</b><span>Play &amp; create</span></button>
+    </div>
+    <div class="home-foot"><button class="link" id="h-archive">World Archive</button><button class="link" id="h-settings">Settings</button><button class="link" id="h-tutorial">How to play</button></div>
+    ${!loggedIn() ? `<p class="small">${offline ? 'Offline: progress stays on this device.' : 'Not logged in: campaign progress stays on this device.'}</p>` : ''}
+  </div>`;
+  void chapterDone;
+  h.hidden = false;
+  $('h-daily').onclick = () => startDaily();
+  $('h-campaign').onclick = () => showCampaign();
+  $('h-challenges').onclick = () => showChallenges();
+  $('h-world').onclick = () => startBuild('world');
+  $('h-community').onclick = () => void showCommunity();
+  $('h-archive').onclick = () => {
+    h.hidden = true;
+    void openArchive(false);
+  };
+  $('h-settings').onclick = () => ($('settings').hidden = !$('settings').hidden);
+  $('h-tutorial').onclick = () => startTutorial();
   renderHud();
 }
 
+function menu(html: string): HTMLElement {
+  const m = $('menu');
+  $('home').hidden = true;
+  m.innerHTML = `<div class="card wide">${html}<div class="btn-row"><button class="btn ghost" id="m-home">Home</button></div></div>`;
+  m.hidden = false;
+  $('m-home').onclick = () => showHome();
+  return m;
+}
+
+function showCampaign() {
+  const done = new Set(Object.keys(profile.levels));
+  const html = CHAPTERS.map((name, c) => {
+    const lv = CAMPAIGN.filter((l) => l.chapter === c + 1);
+    const got = lv.reduce((a, l) => a + (profile.levels[l.id]?.stars ?? 0), 0);
+    const open = levelUnlocked(lv[0]!.id, done);
+    return `<section class="chapter ${open ? '' : 'locked'}"><h3>${c + 1}. ${name} <small>${got}/30★</small></h3>
+      ${open ? '' : `<p class="small">Restore 7 levels of chapter ${c} to open.</p>`}
+      <div class="levels">${lv
+        .map((l, i) => {
+          const rec = profile.levels[l.id];
+          const unlocked = levelUnlocked(l.id, done);
+          return `<button data-level="${l.id}" ${unlocked ? '' : 'disabled'} title="${escapeHtml(l.title)}"><b>${i + 1}</b>${rec ? stars(rec.stars) : unlocked ? '<span class="new">new</span>' : '<span class="lock">🔒</span>'}</button>`;
+        })
+        .join('')}</div></section>`;
+  }).join('');
+  const m = menu(`<div class="eyebrow">Campaign · ${profile.campaignStars}/180★</div><h2>Six chapters, sixty worlds</h2>${html}`);
+  m.querySelectorAll<HTMLButtonElement>('button[data-level]').forEach((b) => (b.onclick = () => startLevel('campaign', CAMPAIGN.find((l) => l.id === b.dataset.level)!)));
+}
+
+function showChallenges() {
+  const row = (kind: LevelKind, l: Level) => {
+    const rec = profile.levels[l.id];
+    const extra = kind === 'architect' ? `budget ${l.budget} · best ${rec?.value ?? '–'} / ${l.best ?? '?'}` : `${l.events?.length ?? 0} crumbles · par ${l.par}`;
+    return `<li><div><b>${escapeHtml(l.title)}</b> <span class="who">${extra}</span></div><span>${rec ? stars(rec.stars) : ''}</span><button data-kind="${kind}" data-id="${l.id}">Play</button></li>`;
+  };
+  const m = menu(`<div class="eyebrow">Challenges</div><h2>Architect &amp; Survival</h2>
+    <h3>Architect</h3><p class="small">Make the most prosperous world you can within a move budget. Stars compare you with the best layout the solver found.</p>
+    <ul class="list">${ARCHITECT.map((l) => row('architect', l)).join('')}</ul>
+    <h3>Survival</h3><p class="small">The ground crumbles on a schedule. Get every island to safety and still restore the world. Use Wait to let time pass.</p>
+    <ul class="list">${SURVIVAL.map((l) => row('survival', l)).join('')}</ul>`);
+  m.querySelectorAll<HTMLButtonElement>('button[data-kind]').forEach((b) => {
+    const kind = b.dataset.kind as LevelKind;
+    b.onclick = () => startLevel(kind, (kind === 'architect' ? ARCHITECT : SURVIVAL).find((l) => l.id === b.dataset.id)!);
+  });
+}
+
+async function showCommunity() {
+  const m = menu(`<div class="eyebrow">Community</div><h2>Player-made worlds</h2><p class="small">Loading…</p>`);
+  let list: Awaited<ReturnType<typeof api.community>>['puzzles'] = [];
+  let err = '';
+  try {
+    if (offline) throw new ApiError('The community library needs a connection.');
+    list = (await api.community()).puzzles;
+  } catch (e) {
+    err = e instanceof Error ? e.message : 'Unavailable.';
+  }
+  if ($('menu') !== m || m.hidden) return;
+  menu(`<div class="eyebrow">Community</div><h2>Player-made worlds</h2>
+    <p class="small">Every puzzle here was checked for a solution before it was shared. Par is the creator’s verified solution.</p>
+    <div class="btn-row"><button class="btn primary" id="c-create">Create a puzzle</button><button class="btn" id="c-sandbox">Sandbox</button></div>
+    ${err ? `<p class="small">${escapeHtml(err)}</p>` : `<ul class="list">${
+      list.length
+        ? list
+            .map(
+              (c) =>
+                `<li><div><b>${escapeHtml(c.title)}</b> <span class="who">u/${escapeHtml(c.author)} · ${c.islands} islands · par ${c.par} · ${c.solves}/${c.plays} solved</span></div><button data-cp="${c.id}">Play</button></li>`
+            )
+            .join('')
+        : '<li>No community puzzles yet. Be the first to create one.</li>'
+    }</ul>`}`);
+  $('c-create').onclick = () => startBuild('editor');
+  $('c-sandbox').onclick = () => startBuild('sandbox');
+  $('menu')
+    .querySelectorAll<HTMLButtonElement>('button[data-cp]')
+    .forEach((b) => (b.onclick = () => void playCommunity(b.dataset.cp!)));
+}
+
+async function playCommunity(id: string) {
+  try {
+    const e = await api.communityGet(id, true);
+    entry = e;
+    level = null;
+    levelKind = null;
+    mode = 'community';
+    load(e.puzzle);
+    setBanner(envText(e.puzzle.env));
+    coach(`${escapeHtml(e.puzzle.story)}<br/><small>By u/${escapeHtml(e.meta.author)} · ${e.solutions} distinct solution${e.solutions === 1 ? '' : 's'} found so far.</small>`);
+  } catch (err) {
+    toast(err instanceof ApiError ? err.message : 'Could not open that puzzle.');
+  }
+}
+
+// ---------------------------------------------------------------- sessions
 function startTutorial() {
   mode = 'tutorial';
   tutorialStep = 0;
+  level = null;
   load(init.tutorial);
   setBanner(null);
-  coach(`Welcome to FRACTURE. Rivers only flow where terminals line up. <b>Tap the Forest</b> to select it.`);
+  coach(`Welcome to FRACTURE. Resources only flow where terminals line up. <b>Tap the Forest</b> to select it.`);
 }
 
 function startDaily(practice = false) {
+  level = null;
+  levelKind = null;
+  entry = null;
   mode = practice ? 'practice' : init.progress.completed || lastResult ? 'practice' : 'daily';
   load(init.puzzle, mode === 'daily' ? init.progress.saved : []);
   coach(null);
   if (mode === 'practice') setBanner(`Practice run · your score for today is locked in`);
   else if (offline) setBanner('Offline · progress will not be saved');
   else if (init.day !== init.today) setBanner(`Playing an earlier world (${init.day})`);
-  else setBanner(null);
+  else setBanner(envText(init.puzzle.env));
   if (mode === 'daily' && ctl.moves === 0) {
     coach(`${init.puzzle.story} <br/><small>Tap an island, then tap where it should go. Tap it again to rotate.</small>`);
     window.setTimeout(() => ctl.moves === 0 && mode === 'daily' && coach(null), 9000);
   }
 }
 
+function envText(env: Env | undefined): string | null {
+  switch (env) {
+    case 'drought':
+      return '☀ Drought: every waterfall gives 1 less water';
+    case 'monsoon':
+      return '🌧 Monsoon: waterfalls give 1 more water; over 4 floods farms and villages';
+    case 'heatwave':
+      return '🔥 Heatwave: volcano vents scorch forests, farms and villages they face';
+    default:
+      return null;
+  }
+}
+
+function startLevel(kind: LevelKind, l: Level) {
+  level = l;
+  levelKind = kind;
+  entry = null;
+  mode = kind;
+  load(l);
+  setBanner(envText(l.env));
+  const intro =
+    kind === 'architect'
+      ? `<b>Architect.</b> ${escapeHtml(l.story)} Prosperity counts every living island (villages most). Press <b>Finish</b> when you are happy.`
+      : kind === 'survival'
+        ? `<b>Survival.</b> ${escapeHtml(l.story)}<br/><small>Amber ground is cracked and will fall; red falls after your next move, taking any island on it.</small>`
+        : `${l.teach ? `<b>New:</b> ${escapeHtml(l.teach)}<br/>` : ''}${escapeHtml(l.story)}`;
+  coach(intro);
+}
+
+// ---------------------------------------------------------------- build modes (My World, Sandbox, Editor)
+function startBuild(kind: BoardKind, keep?: Board) {
+  level = null;
+  levelKind = null;
+  entry = null;
+  draft = null;
+  board = keep ?? new Board(kind, kind === 'world' ? profile.world : []);
+  if (!keep && kind === 'sandbox') seedSandbox(board);
+  mode = 'build';
+  rebuild();
+  setBanner(null);
+  coach(
+    kind === 'world'
+      ? 'Your personal world. Place fragments you have earned, move and rotate them, and watch them come alive. Earn more in the campaign and daily worlds.'
+      : kind === 'sandbox'
+        ? 'Sandbox: every island type, no goals. Experiment with conditions and see what the simulation does.'
+        : 'Editor, step 1: build the <b>solved</b> world you want players to reach. Next you pick goals, and FRACTURE scrambles it and proves it is solvable.'
+  );
+}
+
+function seedSandbox(b: Board) {
+  b.add('waterfall', 0);
+  b.add('forest', 1);
+  b.pieces[1]!.rot = 0;
+}
+
+function rebuild(select: number | null = null) {
+  if (!board) return;
+  load(board.puzzle());
+  board.pieces.forEach((p, i) => {
+    if (p.variant !== 'classic') world.tint(ctl.puzzle.islands[i]!.id, VARIANTS.find((v) => v.id === p.variant)!.tint);
+  });
+  if (select !== null) ctl.select(select);
+  renderBuilder();
+}
+
+function placedOk(type: IslandType): boolean {
+  if (!board) return false;
+  if (board.kind !== 'world') return true;
+  return (trayCounts(profile.fragments, board.pieces).get(type) ?? 0) > 0;
+}
+
+function renderBuilder() {
+  const el = $('builder');
+  document.body.classList.toggle('building', !!board && mode === 'build');
+  if (!board || mode !== 'build') {
+    el.hidden = true;
+    return;
+  }
+  const b = board;
+  const tray = b.kind === 'world' ? trayCounts(profile.fragments, b.pieces) : null;
+  const sel = ctl.selected;
+  const piece = sel !== null ? b.pieceAt(sel) : undefined;
+  const palette = ISLAND_TYPES.map((t) => {
+    const n = tray ? (tray.get(t) ?? 0) : null;
+    const dis = n !== null && n <= 0;
+    return `<button data-add="${t}" ${dis ? 'disabled' : ''}>${ISLANDS[t].name}${n !== null ? ` <i>${Math.max(0, n)}</i>` : ''}</button>`;
+  }).join('');
+  const envSel =
+    b.kind !== 'world'
+      ? `<label>Condition <select id="b-env">${(['calm', 'drought', 'monsoon', 'heatwave'] as Env[]).map((e) => `<option ${b.env === e ? 'selected' : ''}>${e}</option>`).join('')}</select></label>`
+      : '';
+  el.innerHTML = `<div class="palette">${palette}</div>
+    <div class="b-row">
+      <span class="b-stat">Prosperity <b>${ctl.sim.prosperity}</b> · ${b.pieces.length}/${BOARD_MAX[b.kind]} islands</span>
+      ${envSel}
+      <button id="b-store" ${piece ? '' : 'disabled'}>${b.kind === 'world' ? 'Store' : 'Remove'}</button>
+      ${b.kind === 'world' ? `<button id="b-style" ${piece && profile.variants.length > 1 ? '' : 'disabled'}>Style${piece ? `: ${VARIANTS.find((v) => v.id === piece.variant)!.name}` : ''}</button><button id="b-sandbox">Sandbox</button>` : ''}
+      ${b.kind === 'sandbox' ? '<button id="b-world">My World</button>' : ''}
+      ${b.kind === 'editor' ? '<button class="primary" id="b-next">Goals &amp; test</button>' : ''}
+    </div>
+    ${b.kind === 'world' && profile.variants.length > 1 ? '' : b.kind === 'world' ? `<p class="small">Styles unlock with daily streaks and campaign stars.</p>` : ''}`;
+  el.hidden = false;
+  el.querySelectorAll<HTMLButtonElement>('button[data-add]').forEach((btn) => {
+    btn.onclick = () => {
+      const t = btn.dataset.add as IslandType;
+      if (!placedOk(t)) return toast('No fragments of that kind left. Earn more in the campaign.');
+      b.absorb(ctl.state);
+      const target = buildTarget ?? (sel !== null && !b.pieceAt(sel) ? sel : null);
+      const slot = b.add(t, target);
+      if (slot === null) return toast('The board is full.');
+      buildTarget = null;
+      sfx.place();
+      rebuild(slot);
+      scheduleWorldSave();
+    };
+  });
+  const st = document.getElementById('b-store');
+  if (st)
+    st.onclick = () => {
+      if (sel === null) return;
+      b.absorb(ctl.state);
+      b.remove(sel);
+      rebuild();
+      scheduleWorldSave();
+    };
+  const sy = document.getElementById('b-style');
+  if (sy)
+    sy.onclick = () => {
+      if (!piece) return;
+      const list = profile.variants;
+      piece.variant = list[(list.indexOf(piece.variant) + 1) % list.length] as Variant;
+      b.absorb(ctl.state);
+      rebuild(sel);
+      scheduleWorldSave();
+    };
+  const env = document.getElementById('b-env') as HTMLSelectElement | null;
+  if (env)
+    env.onchange = () => {
+      b.absorb(ctl.state);
+      b.env = env.value as Env;
+      b.hazards = b.env === 'heatwave';
+      rebuild();
+    };
+  const sb = document.getElementById('b-sandbox');
+  if (sb) sb.onclick = () => (flushWorld(), startBuild('sandbox'));
+  const wb = document.getElementById('b-world');
+  if (wb) wb.onclick = () => startBuild('world');
+  const nx = document.getElementById('b-next');
+  if (nx) nx.onclick = () => editorGoals();
+}
+
+function scheduleWorldSave() {
+  if (!board || board.kind !== 'world') return;
+  window.clearTimeout(saveTimer);
+  saveTimer = window.setTimeout(flushWorld, 900);
+}
+
+function flushWorld() {
+  if (!board || board.kind !== 'world') return;
+  window.clearTimeout(saveTimer);
+  board.absorb(ctl.state);
+  profile.world = board.pieces.map((p) => ({ ...p }));
+  store.set('world', JSON.stringify(profile.world));
+  if (loggedIn())
+    void api.saveWorld(profile.world).catch((e: unknown) => toast(e instanceof ApiError ? e.message : 'Could not save your world.'));
+}
+
+function editorGoals() {
+  if (!board) return;
+  board.absorb(ctl.state);
+  const p = board.puzzle();
+  if (!p.islands.some((i) => i.type === 'waterfall' || i.type === 'volcano')) return toast('Add a waterfall or volcano first.');
+  if (p.islands.length < 3) return toast('Use at least 3 islands.');
+  const goals = suggestGoals(p);
+  if (!goals.length) return toast('Nothing is restored yet. Connect some islands first.');
+  const label = (o: Objective) => objectiveText(o, 0);
+  const m = $('menu');
+  m.innerHTML = `<div class="card">
+    <div class="eyebrow">Editor · step 2</div><h2>Goals and test</h2>
+    <label class="field">Title <input id="e-title" maxlength="40" placeholder="My fractured world" /></label>
+    <label class="field">Story (optional) <input id="e-story" maxlength="140" placeholder="One line for players" /></label>
+    <p class="small">Required goals (pick 1–4). Only goals your solved world already meets are offered.</p>
+    <div class="checks">${goals.map((g, i) => `<label><input type="checkbox" data-g="${i}" ${i < 2 ? 'checked' : ''}/> ${label(g.o)}</label>`).join('')}</div>
+    <label class="field">Scramble <input type="range" id="e-steps" min="3" max="8" value="5" /> <span id="e-steps-v">5 moves</span></label>
+    <p class="small" id="e-msg">Waterfalls and volcanoes are anchored. FRACTURE scrambles the rest and searches for the shortest solution.</p>
+    <div class="btn-row"><button class="btn primary" id="e-go">Scramble &amp; test</button><button class="btn ghost" id="e-back">Back to building</button></div>
+  </div>`;
+  m.hidden = false;
+  const steps = $('e-steps') as HTMLInputElement;
+  steps.oninput = () => ($('e-steps-v').textContent = `${steps.value} moves`);
+  $('e-back').onclick = () => (m.hidden = true);
+  $('e-go').onclick = () => {
+    const req = [...m.querySelectorAll<HTMLInputElement>('input[data-g]')].filter((c) => c.checked).map((c) => goals[Number(c.dataset.g)]!.o);
+    const title = ($('e-title') as HTMLInputElement).value.trim() || 'Untitled world';
+    const res = scrambleBoard(board!, { title, story: ($('e-story') as HTMLInputElement).value, required: req, optional: [] }, Number(steps.value), Date.now() & 0xffffff);
+    if (!res.ok) {
+      $('e-msg').textContent = res.error;
+      return;
+    }
+    draft = { puzzle: res.puzzle, solution: res.solution };
+    const saved = board!;
+    mode = 'test';
+    load(res.puzzle);
+    board = saved;
+    setBanner(`Testing: par ${res.puzzle.par}${res.exact ? ' (shortest)' : ''} · solve it, or publish now`, { label: 'Publish', fn: () => void publishDraft() });
+    coach(`Your puzzle, scrambled. A verified ${res.puzzle.par}-move solution exists. Play it to check it feels right, then publish. <button class="link" id="e-edit">Back to the editor</button>`);
+    const ed = document.getElementById('e-edit');
+    if (ed) ed.onclick = () => startBuild('editor', saved);
+  };
+}
+
+async function publishDraft() {
+  if (!draft) return;
+  if (!loggedIn()) return toast('Publishing needs you to be logged in to Reddit.');
+  try {
+    const meta = await api.publish(draft.puzzle, draft.solution);
+    devvitToast(`Published “${meta.title}”. Others can play it in Community.`);
+    draft = null;
+    board = null;
+    void showCommunity();
+  } catch (e) {
+    toast(e instanceof ApiError ? e.message : 'Could not publish.');
+  }
+}
+
+// ---------------------------------------------------------------- UI helpers
 function setBanner(html: string | null, action?: { label: string; fn: () => void }) {
   const b = $('banner');
   if (!html) {
@@ -225,15 +662,20 @@ function coach(html: string | null) {
 function onTap(slot: number | null) {
   sfx.select();
   if (!interactive()) return;
-  // Outside the tutorial, the first tap means the story has been read: make room for the island card.
   if (mode !== 'tutorial' && !hintTarget && !$('coach').hidden) coach(null);
   const sel = ctl.selected;
   if (slot === null) {
     ctl.select(null);
+    buildTarget = null;
     return;
   }
   if (sel === null) {
     if (ctl.islandAt(slot) !== undefined) ctl.select(slot);
+    else if (mode === 'build') {
+      buildTarget = slot;
+      world.highlight(slot, () => 'none', () => undefined);
+      toast('Empty spot chosen: pick an island to place here.');
+    }
     return;
   }
   if (slot === sel) {
@@ -251,6 +693,9 @@ function tryMove(m: Move) {
   if (!interactive()) return;
   if (!ctl.canMove(m)) {
     sfx.invalid();
+    if (m.t === 'wait') return toast('Nothing left to wait for.');
+    if (mode === 'architect' && level?.budget !== undefined && ctl.moves >= level.budget) return toast('Budget spent. Press Finish, or undo.');
+    if (mode === 'survival' && crumbledSlots(ctl.puzzle, ctl.moves).has(m.t === 'rot' ? m.s : m.b)) return toast('That ground has crumbled away.');
     const fixedSlot = m.t === 'rot' ? m.s : ctl.isMovable(m.a) ? m.b : m.a;
     toast(ctl.islandAt(fixedSlot) !== undefined && !ctl.isMovable(fixedSlot) ? 'That island is anchored in place.' : 'Not a valid move.');
     return;
@@ -259,6 +704,7 @@ function tryMove(m: Move) {
 }
 
 function onSelect() {
+  if (ctl.selected !== null) buildTarget = null;
   world.highlight(
     ctl.selected,
     (slot) => (ctl.selected !== null && ctl.isMovable(ctl.selected) ? (ctl.islandAt(slot) === undefined || ctl.isMovable(slot) ? 'move' : 'blocked') : 'none'),
@@ -267,8 +713,10 @@ function onSelect() {
       return i === undefined ? undefined : ctl.puzzle.islands[i]!.id;
     }
   );
+  markSurvival();
   renderInfo();
   renderActions();
+  if (mode === 'build') renderBuilder();
   if (mode === 'tutorial' && tutorialStep === 0 && ctl.selected !== null) {
     const i = ctl.islandAt(ctl.selected);
     if (i !== undefined && ctl.puzzle.islands[i]!.type === 'forest') {
@@ -279,6 +727,14 @@ function onSelect() {
 }
 
 let prevActive = new Set<string>();
+
+function markSurvival() {
+  if (!ctl.puzzle.events?.length) return world.markSlots(new Set(), new Set());
+  const gone = crumbledSlots(ctl.puzzle, ctl.moves);
+  const warn = new Set(ctl.puzzle.events.filter((e) => e.move === ctl.moves + 1).map((e) => e.slot));
+  const doomed = new Set(ctl.puzzle.events.filter((e) => e.move > ctl.moves + 1).map((e) => e.slot));
+  world.markSlots(gone, warn, doomed);
+}
 
 function onState(move: Move | null, undo: boolean) {
   world.syncState(
@@ -299,12 +755,19 @@ function onState(move: Move | null, undo: boolean) {
     hintTarget = null;
     coach(null);
   }
+  if (!undo && Object.values(ctl.sim.islands).some((s) => s.lost) && mode === 'survival') toast('An island fell with the ground.');
   onSelect();
   renderHud();
   if (mode === 'daily' && !offline) {
     window.clearTimeout(saveTimer);
     saveTimer = window.setTimeout(() => void api.progress(ctl.history).catch(() => undefined), 1200);
   }
+  if (mode === 'build') {
+    board?.absorb(ctl.state);
+    scheduleWorldSave();
+    return;
+  }
+  if (mode === 'architect') return;
   if (ctl.solved) void onSolved();
 }
 
@@ -323,6 +786,12 @@ async function onSolved() {
   }
   if (mode === 'inspect' || submitted) return;
   submitted = true;
+  if (mode === 'test') {
+    window.setTimeout(() => setBanner(`Solved in ${ctl.moves} (par ${ctl.puzzle.par}). Ready to share?`, { label: 'Publish', fn: () => void publishDraft() }), 900);
+    return;
+  }
+  if (mode === 'campaign' || mode === 'survival') return void finishLevel();
+  if (mode === 'community') return void finishCommunity();
   if (mode === 'practice') {
     window.setTimeout(() => showResult(lastResult, true), 1400);
     return;
@@ -335,7 +804,12 @@ async function onSolved() {
     const [r] = await Promise.all([api.complete(ctl.history), new Promise((ok) => setTimeout(ok, 1500))]);
     lastResult = r;
     init.progress.completed = true;
+    init.progress.score = r.score.total;
+    init.progress.total = r.total;
+    init.progress.streak = r.streak;
+    profile.daily.total = r.total;
     showResult(r, false);
+    void refreshProfile();
   } catch (e) {
     submitted = false;
     toast(e instanceof ApiError ? e.message : 'Could not save your result.');
@@ -343,8 +817,144 @@ async function onSolved() {
   }
 }
 
+async function refreshProfile() {
+  if (!loggedIn()) {
+    profile = localProfile();
+    return;
+  }
+  try {
+    profile = await api.profile();
+  } catch {
+    /* keep the old profile */
+  }
+}
+
+/** Campaign, survival and architect results: verified by the server when logged in, kept locally otherwise. */
+async function finishLevel() {
+  if (!level || !levelKind) return;
+  const l = level;
+  const kind = levelKind;
+  const value = kind === 'architect' ? ctl.sim.prosperity : undefined;
+  const localStars = kind === 'architect' ? architectStars(value!, l.best ?? value!) : starsFor(l, ctl.sim, ctl.moves);
+  let res: LevelResult | null = null;
+  if (loggedIn()) {
+    try {
+      const before = new Set(profile.fragments);
+      void before;
+      res = await api.level(kind, l.id, ctl.history);
+      profile.levels[l.id] = res.best;
+      await refreshProfile();
+    } catch (e) {
+      toast(e instanceof ApiError ? e.message : 'Could not save this result.');
+    }
+  } else {
+    const all = localLevels();
+    const prev = all[l.id];
+    const rec: LevelRecord = { stars: localStars, moves: ctl.moves, ...(value !== undefined ? { value } : {}) };
+    const better = !prev || rec.stars > prev.stars || (kind === 'architect' ? (value ?? 0) > (prev.value ?? 0) : rec.moves < prev.moves);
+    if (better) all[l.id] = prev ? { stars: Math.max(prev.stars, rec.stars), moves: Math.min(prev.moves, rec.moves), ...(value !== undefined ? { value: Math.max(value, prev.value ?? 0) } : {}) } : rec;
+    store.set('levels', JSON.stringify(all));
+    const fragsBefore = profile.fragments.length;
+    profile = localProfile();
+    res = { kind, id: l.id, stars: localStars, best: all[l.id]!, improved: better, ...(value !== undefined ? { value } : {}), newFragments: profile.fragments.slice(fragsBefore) };
+  }
+  window.setTimeout(() => showLevelResult(l, kind, res, localStars, value), kind === 'architect' ? 200 : 1300);
+}
+
+function showLevelResult(l: Level, kind: LevelKind, r: LevelResult | null, localStars: number, value?: number) {
+  const m = $('result');
+  const s = r?.stars ?? localStars;
+  const idx = CAMPAIGN.indexOf(l);
+  const next = kind === 'campaign' ? CAMPAIGN[idx + 1] : undefined;
+  const nextOpen = next && levelUnlocked(next.id, new Set(Object.keys(profile.levels)));
+  const head =
+    kind === 'architect'
+      ? `<div class="score"><b>${value}</b><span class="badge">prosperity · best known ${l.best}${l.bestExact ? '' : '+'}</span></div>${r?.rank ? `<p class="small">You rank #${r.rank} on this blueprint.</p>` : ''}`
+      : `<div class="score"><b>${ctl.moves}</b><span class="badge">moves · par ${l.par}</span></div>`;
+  const frags = r?.newFragments?.length ? `<p class="small">New fragment${r.newFragments.length > 1 ? 's' : ''} for My World: <b>${r.newFragments.map((t) => ISLANDS[t as IslandType]?.name ?? t).join(', ')}</b></p>` : '';
+  m.innerHTML = `<div class="card">
+    <div class="eyebrow">${kind === 'campaign' ? `Chapter ${l.chapter} · ${CHAPTERS[(l.chapter ?? 1) - 1]}` : kind === 'architect' ? 'Architect' : 'Survival'}</div>
+    <h2 id="result-title">${escapeHtml(l.title)}</h2>
+    <div class="big-stars">${stars(s)}</div>
+    ${head}
+    <p class="small">${kind === 'architect' ? '3★ matches the best layout the solver found; 2★ is 80%, 1★ is 50%.' : '1★ restored · 2★ within par · 3★ within par with every bonus.'}${r?.improved === false ? ' Your earlier best is kept.' : ''}</p>
+    ${frags}
+    <div class="btn-row">
+      ${next ? `<button class="btn primary" id="r-next" ${nextOpen ? '' : 'disabled'}>Next level</button>` : ''}
+      <button class="btn" id="r-retry">Retry</button>
+      <button class="btn ghost" id="r-levels">${kind === 'campaign' ? 'Levels' : 'Challenges'}</button>
+      <button class="btn ghost" id="r-home">Home</button>
+    </div>
+    ${kind === 'architect' ? '<ul class="list" id="r-leaders"></ul>' : ''}
+  </div>`;
+  m.hidden = false;
+  const nb = document.getElementById('r-next');
+  if (nb && next) nb.onclick = () => startLevel('campaign', next);
+  $('r-retry').onclick = () => startLevel(kind, l);
+  $('r-levels').onclick = () => (kind === 'campaign' ? showCampaign() : showChallenges());
+  $('r-home').onclick = () => showHome();
+  if (kind === 'architect' && !offline)
+    void api
+      .architectLeaders(l.id)
+      .then(({ leaders }) => {
+        const ul = document.getElementById('r-leaders');
+        if (ul) ul.innerHTML = leaders.map((x, i) => `<li><div><b>${i + 1}.</b> u/${escapeHtml(x.name)}</div><span>${x.value}</span></li>`).join('') || '<li>No architects yet.</li>';
+      })
+      .catch(() => undefined);
+}
+
+async function finishCommunity() {
+  if (!entry) return;
+  const e = entry;
+  const m = $('result');
+  let body = `<div class="score"><b>${ctl.moves}</b><span class="badge">moves · par ${e.puzzle.par}</span></div>`;
+  if (loggedIn()) {
+    try {
+      const r = await api.communityComplete(e.meta.id, ctl.history);
+      body += `<p class="small">${r.discovery.first ? '<b>New solution!</b> Nobody had restored it this way before.' : `Your solution is discovery #${r.discovery.index}.`} ${r.solutions} distinct solution${r.solutions === 1 ? '' : 's'} so far.</p>`;
+    } catch (err) {
+      body += `<p class="small">${err instanceof ApiError ? escapeHtml(err.message) : 'Result not saved.'}</p>`;
+    }
+  } else body += '<p class="small">Log in to Reddit to record your solution.</p>';
+  m.innerHTML = `<div class="card">
+    <div class="eyebrow">Community · u/${escapeHtml(e.meta.author)}</div><h2 id="result-title">${escapeHtml(e.puzzle.title)}</h2>${body}
+    <div class="btn-row"><button class="btn primary" id="r-sol">Explore solutions</button><button class="btn" id="r-lib">Library</button><button class="btn ghost" id="r-home">Home</button></div>
+    ${loggedIn() ? `<textarea class="note" id="r-note" maxlength="400" placeholder="Optional note (no spoilers)"></textarea><div class="btn-row"><button class="btn" id="r-invite">Invite the thread to play</button></div>` : ''}
+    <ul class="list" id="r-sols" hidden></ul>
+  </div>`;
+  m.hidden = false;
+  $('r-lib').onclick = () => void showCommunity();
+  $('r-home').onclick = () => showHome();
+  $('r-sol').onclick = async () => {
+    const ul = $('r-sols');
+    try {
+      const { solutions } = await api.communitySolutions(e.meta.id);
+      ul.innerHTML = solutions.map((s, i) => `<li><div><b>#${i + 1}</b> <span class="who">u/${escapeHtml(s.by)}</span></div><button data-code="${s.code}" data-i="${i + 1}">Inspect</button></li>`).join('') || '<li>No solutions recorded yet.</li>';
+      ul.hidden = false;
+      ul.querySelectorAll<HTMLButtonElement>('button[data-code]').forEach(
+        (b) => (b.onclick = () => inspect(e.puzzle, b.dataset.code!, `Inspecting solution #${b.dataset.i}`, () => void playCommunity(e.meta.id)))
+      );
+    } catch (err) {
+      toast(err instanceof ApiError ? err.message : 'Solutions unavailable.');
+    }
+  };
+  const inv = document.getElementById('r-invite');
+  if (inv)
+    inv.onclick = async () => {
+      (inv as HTMLButtonElement).disabled = true;
+      try {
+        await api.communityComment(e.meta.id, (document.getElementById('r-note') as HTMLTextAreaElement | null)?.value ?? '');
+        devvitToast('Posted to the thread.');
+        inv.textContent = 'Posted';
+      } catch (err) {
+        (inv as HTMLButtonElement).disabled = false;
+        toast(err instanceof ApiError ? err.message : 'Could not post the comment.');
+      }
+    };
+}
+
 // ---------------------------------------------------------------- HUD
-function objectiveText(o: Objective): string {
+function objectiveText(o: Objective, par = ctl?.puzzle.par ?? 0): string {
   switch (o.kind) {
     case 'activate':
       return `Restore the ${ISLANDS[o.type].name}`;
@@ -353,44 +963,98 @@ function objectiveText(o: Objective): string {
     case 'harmony':
       return 'Every island alive';
     case 'par':
-      return `Within ${ctl.puzzle.par} moves`;
+      return `Within ${par} moves`;
     case 'noScorch':
       return 'Nothing scorched';
+    case 'noFlood':
+      return 'Nothing flooded';
+    case 'produce':
+      return `Produce ${o.n} ${RES_LABEL[o.res].toLowerCase()}`;
+    case 'thrive':
+      return 'Every village thriving';
+    case 'prosper':
+      return `Prosperity ${o.n}+`;
+    case 'survive':
+      return 'Every island survives';
+  }
+}
+
+function hudLabel(): string {
+  switch (mode) {
+    case 'tutorial':
+      return 'Tutorial';
+    case 'campaign':
+      return `Chapter ${level?.chapter} · Level ${level?.id.split('-')[1]}`;
+    case 'architect':
+      return 'Architect';
+    case 'survival':
+      return `Survival · turn ${ctl.moves}/${lastEvent(ctl.puzzle)}`;
+    case 'community':
+      return `Community · u/${entry?.meta.author ?? ''}`;
+    case 'test':
+      return 'Testing your puzzle';
+    case 'build':
+      return board?.kind === 'world' ? 'My World' : board?.kind === 'sandbox' ? 'Sandbox' : 'Puzzle editor';
+    default:
+      return `World #${init.world}${mode === 'inspect' ? ' · Archive' : ''}`;
   }
 }
 
 function renderHud() {
+  const home = !$('home').hidden;
   $('top').hidden = false;
-  $('actions').hidden = false;
-  $('objectives').hidden = false;
+  $('actions').hidden = home;
+  $('objectives').hidden = home || mode === 'build';
   const p = ctl.puzzle;
-  $('world-label').textContent = mode === 'tutorial' ? 'Tutorial' : `World #${init.world}${mode === 'inspect' ? ' · Archive' : ''}`;
+  $('world-label').textContent = hudLabel();
   $('world-title').textContent = p.title;
+  const budget = mode === 'architect' ? (p.budget ?? 0) : 0;
   $('moves').textContent = String(ctl.moves);
-  $('par-label').textContent = `/ par ${p.par}`;
-  $('moves').parentElement!.classList.toggle('over', ctl.moves > p.par);
+  $('par-label').textContent = mode === 'architect' ? `/ ${budget} moves` : `/ par ${p.par}`;
+  $('moves').parentElement!.hidden = mode === 'build';
+  $('moves').parentElement!.classList.toggle('over', mode !== 'architect' && ctl.moves > p.par);
   const ul = $('objectives');
   const items = [
     ...p.required.map((o, i) => ({ o, met: ctl.sim.objectives.required[i]!, opt: false })),
     ...p.optional.map((o, i) => ({ o, met: ctl.sim.objectives.optional[i]!, opt: true })),
   ];
-  ul.innerHTML = items
+  let html = items
     .map(
       ({ o, met, opt }) =>
         `<li class="${opt ? 'opt' : ''} ${met ? 'met' : ''} ${o.kind === 'par' && !met ? 'fail' : ''}" title="${opt ? 'Bonus' : 'Required'}"><span class="dot">${met ? '✓' : ''}</span>${opt ? '★ ' : ''}${objectiveText(o)}</li>`
     )
     .join('');
+  if (mode === 'architect' && level) {
+    const v = ctl.sim.prosperity;
+    html = `<li class="met prosper"><span class="dot">◆</span>Prosperity <b>${v}</b> / best ${level.best} ${stars(architectStars(v, level.best ?? v))}</li>` + html;
+  }
+  if (mode === 'survival') {
+    const next = p.events?.find((e) => e.move > ctl.moves);
+    html += `<li class="${next ? '' : 'met'}"><span class="dot">${next ? '!' : '✓'}</span>${next ? (next.move === ctl.moves + 1 ? 'Red ground falls after your next move' : `Next crumble after move ${next.move}`) : 'The ground is stable'}</li>`;
+  }
+  ul.innerHTML = html;
   renderActions();
 }
 
 function renderActions() {
   const can = interactive();
+  const build = mode === 'build';
   ($('undo-btn') as HTMLButtonElement).disabled = !can || !ctl.history.length;
   ($('redo-btn') as HTMLButtonElement).disabled = !can || !ctl.redoStack.length;
   ($('rotate-btn') as HTMLButtonElement).disabled = !can || ctl.selected === null || !ctl.isMovable(ctl.selected);
-  ($('hint-btn') as HTMLButtonElement).disabled = !can || ctl.solved;
+  const hb = $('hint-btn') as HTMLButtonElement;
+  hb.hidden = build || mode === 'architect';
+  hb.disabled = !can || ctl.solved;
   ($('reset-btn') as HTMLButtonElement).disabled = mode === 'inspect' ? false : !can || !ctl.history.length;
   $('reset-btn').querySelector('span')!.textContent = mode === 'inspect' ? 'Back' : 'Reset';
+  $('reset-btn').hidden = build;
+  const wait = $('wait-btn') as HTMLButtonElement;
+  wait.hidden = mode !== 'survival';
+  wait.disabled = !can || !ctl.canMove({ t: 'wait' });
+  const fin = $('finish-btn') as HTMLButtonElement;
+  fin.hidden = mode !== 'architect';
+  fin.disabled = !ctl.history.length || !ctl.sim.solved;
+  fin.classList.toggle('primary', mode === 'architect' && !!level?.budget && ctl.moves >= level.budget);
 }
 
 function sideLabel(side: PortSide) {
@@ -416,20 +1080,29 @@ function renderInfo() {
     .map((p) => {
       const side = p.side === 'D' ? 'D' : (((p.side + rot) % 4) as 0 | 1 | 2 | 3);
       const res = p.res === 'crystal' ? 'crystal' : p.res;
-      const verb = p.dir === 'in' ? (p.optional ? 'accepts' : 'needs') : p.res === 'crystal' ? 'beams' : 'sends';
-      return `<span>${iconImg(res, 16)} ${verb} ${p.res === 'relay' ? 'anything' : RES_LABEL[res].toLowerCase()} ${p.dir === 'in' ? 'from' : 'to'} ${sideLabel(side)}</span>`;
+      const flow = p.dir === 'in' ? st?.inputs.find((f) => f.res === p.res) : undefined;
+      const amt = p.dir === 'in' ? (flow ? ` <b class="${flow.have >= flow.need ? 'ok' : 'short'}">${flow.have}/${p.amount ?? 1}</b>` : '') : p.amount ? ` <b>${p.amount}</b>` : '';
+      const verb = p.dir === 'in' ? (p.optional ? 'accepts' : 'needs') : p.res === 'crystal' ? 'beams' : p.amount === 0 ? 'passes on' : 'sends';
+      return `<span>${iconImg(res, 16)} ${verb}${amt} ${p.res === 'relay' ? 'anything' : RES_LABEL[res].toLowerCase()} ${p.dir === 'in' ? 'from' : 'to'} ${sideLabel(side)}</span>`;
     })
     .join('');
-  const tag = st?.scorched
-    ? '<span class="tag bad">Scorched</span>'
-    : st?.active
-      ? '<span class="tag on">Restored</span>'
-      : `<span class="tag">Needs ${(st?.missing ?? []).map((r) => RES_LABEL[r].toLowerCase()).join(', ') || 'input'}</span>`;
-  el.innerHTML = `<h3>${def.name}${isl.fixed ? ' ⚓' : ''} ${tag}</h3><p>${def.blurb}</p><div class="ports">${ports}</div>`;
+  const tag = st?.lost
+    ? '<span class="tag bad">Fell</span>'
+    : st?.scorched
+      ? '<span class="tag bad">Scorched</span>'
+      : st?.flooded
+        ? '<span class="tag bad">Flooded</span>'
+        : st?.thriving
+          ? '<span class="tag on">Thriving</span>'
+          : st?.active
+            ? '<span class="tag on">Restored</span>'
+            : `<span class="tag">Needs ${(st?.missing ?? []).map((r) => RES_LABEL[r].toLowerCase()).join(', ') || 'input'}</span>`;
+  const variant = mode === 'build' && board?.kind === 'world' ? board.pieceAt(ctl.selected)?.variant : undefined;
+  el.innerHTML = `<h3>${def.name}${isl.fixed ? ' ⚓' : ''} ${tag}</h3><p>${def.blurb}</p><div class="ports">${ports}</div>${variant && variant !== 'classic' ? `<p class="small">Style: ${variant}</p>` : ''}`;
   el.hidden = false;
 }
 
-// ---------------------------------------------------------------- results
+// ---------------------------------------------------------------- daily results
 function shareText(r: CompleteResponse | null): string {
   const p = init.puzzle;
   const lines = [`FRACTURE · World #${init.world} · ${p.title}`];
@@ -481,9 +1154,11 @@ function showResult(r: CompleteResponse | null, practice: boolean) {
     </div>
     ${r && !practice ? `<textarea class="note" id="r-note" maxlength="400" placeholder="Optional note for the thread (no spoilers)"></textarea>
     <div class="btn-row"><button class="btn" id="r-comment">Comment my result</button><button class="btn ghost" id="r-practice">Practice again</button></div>` : `<div class="btn-row"><button class="btn ghost" id="r-practice">Practice again</button>${!init.username && !offline ? '<button class="btn" id="r-login">Log in to save</button>' : '<button class="btn ghost" id="r-close">Close</button>'}</div>`}
+    <div class="btn-row"><button class="btn ghost" id="r-home">Home: campaign, challenges, my world</button></div>
     ${sub ? `<p class="small">A new world fractures every day at 00:00 UTC. <button class="link" id="r-sub">Subscribe to r/${sub}</button> to catch tomorrow’s.</p>` : ''}
   </div>`;
   m.hidden = false;
+  $('r-home').onclick = () => showHome();
   $('r-share').onclick = async () => {
     try {
       await showShareSheet({ title: 'FRACTURE', text: shareText(r) });
@@ -548,6 +1223,7 @@ async function openArchive(spoilers: boolean) {
   const close = () => {
     m.hidden = true;
     if (fromResult && mode !== 'inspect') $('result').hidden = false;
+    else if (document.body.classList.contains('at-home')) showHome();
   };
   m.hidden = false;
   m.innerHTML = `<div class="card"><div class="eyebrow">World #${init.world}</div><h2>World Archive</h2><p class="small">Loading…</p></div>`;
@@ -559,7 +1235,7 @@ async function openArchive(spoilers: boolean) {
     const forbidden = e instanceof ApiError && e.code === 'forbidden';
     m.innerHTML = `<div class="card"><div class="eyebrow">World #${init.world}</div><h2>World Archive</h2>
       <p class="small">${forbidden ? 'Every configuration players have restored today lives here. To protect the puzzle it stays hidden until you restore the world yourself.' : e instanceof Error ? e.message : 'Unavailable.'}</p>
-      <div class="btn-row">${forbidden ? '<button class="btn" id="a-spoil">Reveal spoilers anyway</button>' : ''}<button class="btn primary" id="a-close">Back to the world</button></div></div>`;
+      <div class="btn-row">${forbidden ? '<button class="btn" id="a-spoil">Reveal spoilers anyway</button>' : ''}<button class="btn primary" id="a-close">Back</button></div></div>`;
     $('a-close').onclick = close;
     const sp = document.getElementById('a-spoil');
     if (sp) sp.onclick = () => openArchive(true);
@@ -586,7 +1262,7 @@ async function openArchive(spoilers: boolean) {
     <ul class="list" id="l-disc">${entries}</ul>
     <ul class="list" id="l-lead" hidden>${leaders}</ul>
     ${data.me ? `<p class="small">You are #${data.me.rank} with ${data.me.score} pts.</p>` : ''}
-    <div class="btn-row"><button class="btn primary" id="a-close">Back to the world</button>${init.subreddit ? '<button class="btn" id="a-discuss">Discuss in comments</button>' : ''}</div>
+    <div class="btn-row"><button class="btn primary" id="a-close">Back</button>${init.subreddit ? '<button class="btn" id="a-discuss">Discuss in comments</button>' : ''}</div>
   </div>`;
   $('a-close').onclick = close;
   const tabs: [string, string][] = [
@@ -610,34 +1286,30 @@ async function openArchive(spoilers: boolean) {
       }
     };
   m.querySelectorAll<HTMLButtonElement>('button[data-code]').forEach((b) => {
-    b.onclick = () => inspect(b.dataset.code!, Number(b.dataset.index));
+    b.onclick = () => inspect(init.puzzle, b.dataset.code!, `Inspecting discovery #${b.dataset.index}`, () => startDaily(true));
   });
 }
 
-function inspect(code: string, index: number) {
-  const st = decodeState(init.puzzle, code);
+function inspect(puzzle: GeneratedPuzzle, code: string, label: string, back: () => void) {
+  const st = decodeState(puzzle, code);
   if (!st) return toast('That configuration could not be loaded.');
-  $('archive').hidden = true;
-  $('result').hidden = true;
-  if (ctl.puzzle.id !== init.puzzle.id) load(init.puzzle);
+  if (ctl.puzzle.id !== puzzle.id || mode === 'build') load(puzzle);
+  hideOverlays();
   mode = 'inspect';
+  inspectBack = back;
   ctl.load(st);
-  setBanner(`Inspecting discovery #${index}`, { label: 'Back to my world', fn: () => startDaily(true) });
+  setBanner(label, { label: 'Back', fn: back });
   renderHud();
-}
-
-function escapeHtml(s: string) {
-  return s.replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]!);
 }
 
 // ---------------------------------------------------------------- hints & controls
 async function hint() {
-  if (!interactive() || ctl.solved) return;
+  if (!interactive() || ctl.solved || mode === 'build' || mode === 'architect') return;
   let move: Move | null;
   try {
-    if (mode === 'tutorial' || mode === 'practice' || offline) {
+    if (mode !== 'daily' || offline) {
       const { hintMove } = await import('../../shared/engine/solver');
-      move = hintMove(ctl.puzzle, ctl.state);
+      move = hintMove(ctl.puzzle, ctl.state, 120_000, ctl.moves);
     } else {
       const r = await api.hint(ctl.history);
       move = r.move;
@@ -647,19 +1319,20 @@ async function hint() {
     toast(e instanceof ApiError ? e.message : 'No hint available right now.');
     return;
   }
-  if (!move) return toast('No shorter path found from here. Try Reset.');
+  if (!move) return toast('No path found from here. Try Undo or Reset.');
   hintTarget = move;
   const name = (slot: number) => {
     const i = ctl.islandAt(slot);
     return i === undefined ? 'that island' : `the ${ISLANDS[ctl.puzzle.islands[i]!.type].name}`;
   };
-  if (move.t === 'rot') {
+  if (move.t === 'wait') coach('Hint: wait one turn.');
+  else if (move.t === 'rot') {
     ctl.select(move.s);
     coach(`Hint: rotate ${name(move.s)}.`);
   } else {
     ctl.select(move.a);
-    const dest = ctl.islandAt(move.b) === undefined ? 'the glowing empty spot' : `swap it with ${name(move.b)}`;
-    coach(`Hint: move ${name(move.a)} ${ctl.islandAt(move.b) === undefined ? 'to ' : ''}${dest}.`);
+    const empty = ctl.islandAt(move.b) === undefined;
+    coach(`Hint: move ${name(move.a)} ${empty ? 'to the glowing empty spot' : `and swap it with ${name(move.b)}`}.`);
   }
   sfx.select();
 }
@@ -673,7 +1346,11 @@ function moveSelected(side: 0 | 1 | 2 | 3) {
 }
 
 function cycleSelection(dir: 1 | -1) {
-  const slots = ctl.puzzle.islands.map((_, i) => ctl.state.slot[i]!).sort((a, b) => a - b);
+  const slots = ctl.puzzle.islands
+    .map((_, i) => ctl.state.slot[i]!)
+    .filter((s) => s >= 0)
+    .sort((a, b) => a - b);
+  if (!slots.length) return;
   const cur = ctl.selected === null ? -1 : slots.indexOf(ctl.selected);
   ctl.select(slots[(cur + dir + slots.length) % slots.length]!);
 }
@@ -693,17 +1370,31 @@ function applySettings() {
   }
 }
 
+function backFromInspect() {
+  if (inspectBack) inspectBack();
+  else startDaily(true);
+}
+
 function wireUi() {
   $('rotate-btn').onclick = () => ctl.selected !== null && tryMove({ t: 'rot', s: ctl.selected });
   $('undo-btn').onclick = () => ctl.undo();
   $('redo-btn').onclick = () => ctl.redo();
   $('hint-btn').onclick = () => void hint();
+  $('wait-btn').onclick = () => tryMove({ t: 'wait' });
+  $('finish-btn').onclick = () => {
+    if (mode !== 'architect' || submitted) return;
+    submitted = true;
+    world.celebrate();
+    sfx.complete();
+    void finishLevel().finally(() => (submitted = false));
+  };
   $('reset-btn').onclick = () => {
-    if (mode === 'inspect') return startDaily(true);
+    if (mode === 'inspect') return backFromInspect();
     ctl.reset();
   };
+  $('home-btn').onclick = () => showHome();
   $('archive-btn').onclick = () => void openArchive(false);
-  $('brand').onclick = () => coach($('coach').hidden ? `${ctl.puzzle.story}` : null);
+  $('brand').onclick = () => coach($('coach').hidden ? `${escapeHtml(ctl.puzzle.story)}` : null);
   $('settings-btn').onclick = () => ($('settings').hidden = !$('settings').hidden);
   for (const [id, key] of [
     ['opt-motion', 'motion'],
@@ -719,13 +1410,15 @@ function wireUi() {
     $('settings').hidden = true;
     startTutorial();
   };
-  for (const id of ['result', 'archive']) {
+  for (const id of ['result', 'archive', 'menu']) {
     $(id).addEventListener('click', (e) => {
       if (e.target === $(id)) $(id).hidden = true;
     });
   }
   window.addEventListener('keydown', (e) => {
-    if ((e.target as HTMLElement).tagName === 'TEXTAREA') return;
+    const tag = (e.target as HTMLElement).tagName;
+    if (tag === 'TEXTAREA' || tag === 'INPUT' || tag === 'SELECT') return;
+    if (!$('home').hidden) return;
     const k = e.key.toLowerCase();
     if (k === 'escape') {
       $('settings').hidden = true;
@@ -736,6 +1429,7 @@ function wireUi() {
     else if (k === 'z') ctl.undo();
     else if (k === 'y') ctl.redo();
     else if (k === 'h') void hint();
+    else if (k === 'w' && mode === 'survival') tryMove({ t: 'wait' });
     else if (k === ']' || k === 'n') cycleSelection(1);
     else if (k === '[' || k === 'p') cycleSelection(-1);
     else if (k === 'arrowup') moveSelected(0);
@@ -745,9 +1439,9 @@ function wireUi() {
     else return;
     e.preventDefault();
   });
-  // Debug/QA hook for automated tests; read-only snapshot.
+  // Debug/QA hook for automated tests; read-only snapshot plus navigation used by the e2e suite.
   (window as unknown as { __fracture: unknown }).__fracture = {
-    state: () => ({ mode, moves: ctl.moves, solved: ctl.solved, selected: ctl.selected, puzzle: ctl.puzzle.id, fps: world.fps, sim: ctl.sim }),
+    state: () => ({ mode, moves: ctl.moves, solved: ctl.solved, selected: ctl.selected, puzzle: ctl.puzzle.id, fps: world.fps, sim: ctl.sim, home: !$('home').hidden, board: board?.pieces.length ?? null }),
     project: (slot: number) => world.project(slot),
   };
 }

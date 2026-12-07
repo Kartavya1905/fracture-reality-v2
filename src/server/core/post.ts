@@ -61,3 +61,14 @@ export async function shareComment(store: Store, day: string, userId: string, no
   const parent = note.trim() || !pin ? postId : pin;
   await reddit.submitComment({ id: parent as `t1_${string}` | `t3_${string}`, text, runAs: 'USER' });
 }
+
+/** Player-chosen invitation to a community puzzle (top level: it carries the player's own words). */
+export async function shareCommunityComment(meta: { id: string; title: string; par: number; islands: number; author: string }, note: string): Promise<void> {
+  const postId = context.postId;
+  if (!postId) throw new GameError('bad-request', 'No post in context.');
+  const line = `Community puzzle "${meta.title}" by u/${meta.author}: ${meta.islands} islands, par ${meta.par}. Play it in FRACTURE → Community (code ${meta.id}).`;
+  const text = note.trim() ? `${note.trim()}
+
+${line}` : line;
+  await reddit.submitComment({ id: postId as `t3_${string}`, text, runAs: 'USER' });
+}

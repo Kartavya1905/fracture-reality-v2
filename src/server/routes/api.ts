@@ -14,7 +14,19 @@ import {
   saveProgress,
   type Store,
 } from '../core/game';
-import { postDay, shareComment } from '../core/post';
+import { postDay, shareComment, shareCommunityComment } from '../core/post';
+import {
+  architectLeaders,
+  communitySolutions,
+  completeCommunity,
+  completeLevel,
+  getCommunity,
+  getProfile,
+  listCommunity,
+  publishPuzzle,
+  saveWorld,
+  type LevelKind,
+} from '../core/modes';
 
 export const store = redis as unknown as Store;
 export const api = new Hono();
@@ -144,6 +156,110 @@ api.post('/subscribe', async (c) => {
     await rateLimit(store, user.id);
     await reddit.subscribeToCurrentSubreddit();
     return c.json({ type: 'subscribe', ok: true });
+  } catch (e) {
+    return fail(c, e);
+  }
+});
+
+// ── Modes: campaign, challenges, personal world, community ─────────────────
+api.get('/profile', async (c) => {
+  try {
+    return c.json(await getProfile(store, context.userId ?? null));
+  } catch (e) {
+    return fail(c, e);
+  }
+});
+
+api.post('/level', async (c) => {
+  try {
+    const user = await requireUser();
+    await rateLimit(store, user.id);
+    const b = await body(c);
+    const kind = b.kind as LevelKind;
+    if (!['campaign', 'architect', 'survival'].includes(kind) || typeof b.id !== 'string') throw new GameError('bad-request', 'Unknown level.');
+    return c.json(await completeLevel(store, user.id, user.name, kind, b.id, b.moves));
+  } catch (e) {
+    return fail(c, e);
+  }
+});
+
+api.get('/architect/:id', async (c) => {
+  try {
+    return c.json({ leaders: await architectLeaders(store, c.req.param('id')) });
+  } catch (e) {
+    return fail(c, e);
+  }
+});
+
+api.post('/world', async (c) => {
+  try {
+    const user = await requireUser();
+    await rateLimit(store, user.id);
+    const b = await body(c);
+    return c.json({ world: await saveWorld(store, user.id, b.world) });
+  } catch (e) {
+    return fail(c, e);
+  }
+});
+
+api.get('/community', async (c) => {
+  try {
+    const offset = Math.max(0, Math.min(500, Number(c.req.query('offset') ?? 0) || 0));
+    return c.json({ puzzles: await listCommunity(store, offset) });
+  } catch (e) {
+    return fail(c, e);
+  }
+});
+
+api.get('/community/:id', async (c) => {
+  try {
+    const user = context.userId ?? null;
+    if (user) await rateLimit(store, user);
+    return c.json(await getCommunity(store, c.req.param('id'), user, c.req.query('play') === '1'));
+  } catch (e) {
+    return fail(c, e);
+  }
+});
+
+api.get('/community/:id/solutions', async (c) => {
+  try {
+    return c.json({ solutions: await communitySolutions(store, c.req.param('id'), context.userId ?? null) });
+  } catch (e) {
+    return fail(c, e);
+  }
+});
+
+api.post('/community', async (c) => {
+  try {
+    const user = await requireUser();
+    await rateLimit(store, user.id);
+    const b = await body(c);
+    return c.json(await publishPuzzle(store, user.id, user.name, utcDay(), b.puzzle, b.solution));
+  } catch (e) {
+    return fail(c, e);
+  }
+});
+
+api.post('/community/:id/complete', async (c) => {
+  try {
+    const user = await requireUser();
+    await rateLimit(store, user.id);
+    const b = await body(c);
+    return c.json(await completeCommunity(store, c.req.param('id'), user.id, user.name, b.moves));
+  } catch (e) {
+    return fail(c, e);
+  }
+});
+
+/** User-triggered only: invites the thread to play a community puzzle, posted as the player. */
+api.post('/community/:id/comment', async (c) => {
+  try {
+    const user = await requireUser();
+    await rateLimit(store, user.id);
+    const b = await body(c);
+    const entry = await getCommunity(store, c.req.param('id'), user.id);
+    await shareCommunityComment(entry.meta, typeof b.text === 'string' ? b.text.slice(0, 400) : '');
+    return c.json({ type: 'comment', ok: true });
   } catch (e) {
     return fail(c, e);
   }

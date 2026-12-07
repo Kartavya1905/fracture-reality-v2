@@ -1,18 +1,42 @@
 # Test report
 
-Last full run: 2026-12-07 (UTC), Windows 11, Node 24.
+Last full run: 2026-12-07 (UTC), Windows 11, Node 24, after the gameplay and content expansion.
 
 | Suite | Command | Result |
 | --- | --- | --- |
 | Types | `npm run test:types` | clean |
 | Lint | `npm run lint` | clean |
-| Unit + integration | `npm test` | **40 / 40 pass** (engine 27, server 13) |
-| Puzzle verification | `npm run puzzles` | 16 / 16 worlds + tutorial solvable, exact par proven by BFS |
-| Model contract | `npm run models:check` | **9 / 9 GLBs pass** |
-| End-to-end | `npm run build && npm run test:e2e` | **24 / 24 checks pass** |
-| Reddit playtest | `devvit upload` + `devvit playtest` | **not yet run**: waiting on the developer's Devvit login |
+| Unit + integration | `npm test` | **69 / 69 pass** (engine 27, capacity 12, content 9, modes 8, server 13) |
+| Content generation | `npm run content` | 60 campaign + 60 daily + 10 architect + 8 survival + tutorial, each replay-verified as it is written |
+| Model contract | `npm run models:check` | **9 / 9 GLBs pass** (2,393 KB) |
+| End-to-end | `npm run build && npm run test:e2e` | **43 / 43 checks pass** |
+| Bundle | `vite build` | game.js 905 KB raw / 209 KB gzip (includes all level data); server 254 KB gzip |
 
-## What is covered
+## Expansion coverage
+**Capacity** (`tests/capacity.test.ts`): pass-through amounts (3 → 2 → 1), desert shortage, mill power and pass-through, flooding when streams merge above 4, drought and monsoon, heat melting ice, heatwave scorching, no flow without a source (200 random worlds), conservation, villages missing a resource, survival crumbling and the solver, the architect budget and optimiser.
+
+**Content** (`tests/content.test.ts`): 6 named chapters × 10 levels, 3 to 18 islands, growing per chapter. Every campaign, daily, architect and survival level replays its stored solution from an unsolved start to a solved world. Mechanics appear gradually (mills from chapter 2, volcanoes from 3, crystals from 5), and at least 5 chapter-2 levels light a village. Fresh BFS confirms the exact pars of chapters 1–2. The architect optimum is reproduced by search, and no two shipped levels share island mix, layout and goals.
+
+**Modes** (`tests/modes.test.ts`, in-memory store): level and chapter gating, stars, fragment unlocks, locked-level rejection, unsolved rejection, survival and architect scoring, the architect leaderboard, over-budget rejection, personal-world validation (locked fragment, locked style, shared slot). Community: editor output accepted by the shared validator, BFS par ≤ constructed par, rejection of unsolvable, trivial, sourceless and goal-less puzzles, then publish → list → play count → spoiler gate on solutions → completion → discovery → the 5-per-day quota (rejected drafts don't count).
+
+**End-to-end** additions (`scripts/validation/e2e.ts`, headless Edge, real taps):
+- returning players land on the home screen with the daily first; it shows Continue for a world in progress, and the home screen fits a 390×844 phone;
+- campaign: 6 chapters, only level 1 open, solve, server stars, Next level, fragment granted after 2 levels;
+- survival: Wait control and a solve through crumbling ground;
+- architect: optimum solution, Finish, 3 stars, leaderboard;
+- My World: place fragments, debounced save, persists across a reload;
+- community: build in the editor, rotate, pick goals, scramble and test, publish, and see it in the library. A second player on a phone solves it, gets a new discovery, and explores solutions.
+
+Screenshots: `tests/screenshots/desktop-0[1-9]-*.png`, `desktop-1[0-2]-*.png`, `mobile-0[0-4]-*.png`.
+
+## Bugs found by the expansion tests and fixed
+- The tutorial started already solved under the capacity rules (forest pre-aligned). It now needs one rotation.
+- Village levels could never be built: a village needs three separate water lines. The generator now plants a verified 3×3 village layout.
+- The editor and My World terraces sat directly above ground slots, so taps hit the island below. The terraces now form a raised back row.
+- The island card stretched to full height in build mode, and level results hid the Home button. Fixed.
+- A rejected community draft used up the daily publish quota. The profile read the best score as the best streak.
+
+## Original coverage (still passing)
 **Engine** (`tests/engine.test.ts`): port rotation, adjacency propagation, mismatched resources, glacier and mill conversions, cascades (and no uphill flow), village multi-input, crystal power and 4-slot range, cycles that can't self-power, no resource duplication, disconnected islands, volcano hazards, determinism, move validation, undo/redo, canonical keys and encoding, solver par, scoring and streak rules.
 
 **Server** (`tests/server.test.ts`, in-memory store with async yields): same daily world for every player, at least 14 puzzles with par re-verified, completion via move replay, rejection of unsolved or forged moves, idempotent completion, server-counted hint penalties, leaderboard order, **12 concurrent first-discovery claims → exactly one winner**, streaks across days, progress resume, spoiler gate, single daily-post claim, rate limiting.

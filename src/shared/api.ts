@@ -1,5 +1,6 @@
 import type { GeneratedPuzzle, Move } from './engine/types';
 import type { ScoreBreakdown } from './engine/score';
+import type { Variant, WorldPiece } from './progression';
 
 export type Progress = {
   completed: boolean;
@@ -62,3 +63,19 @@ export type ArchiveResponse = {
 };
 
 export type ErrorResponse = { status: 'error'; message: string; code?: string };
+
+// ── Modes ───────────────────────────────────────────────────────────────────
+export type LevelKind = 'campaign' | 'architect' | 'survival';
+export type LevelRecord = { stars: number; moves: number; value?: number };
+export type Profile = {
+  levels: Record<string, LevelRecord>;
+  campaignStars: number;
+  fragments: string[];
+  variants: Variant[];
+  world: WorldPiece[];
+  daily: { total: number; streak: number; bestStreak: number };
+};
+export type LevelResult = { kind: LevelKind; id: string; stars: number; best: LevelRecord; improved: boolean; value?: number; rank?: number; newFragments: string[] };
+export type CommunityMeta = { id: string; title: string; author: string; par: number; islands: number; plays: number; solves: number; created: number; difficulty: number };
+export type CommunityEntry = { puzzle: GeneratedPuzzle; meta: CommunityMeta; solutions: number; leaders: { name: string; moves: number }[]; me: { moves: number } | null };
+export type CommunityComplete = { moves: number; par: number; first: boolean; solutions: number; discovery: { index: number; first: boolean } };

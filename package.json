@@ -15,7 +15,7 @@
     "test:types": "tsc --build",
     "test:unit": "vitest run",
     "test:e2e": "node --import tsx scripts/validation/e2e.ts",
-    "puzzles": "node --import tsx scripts/validation/generate-puzzles.ts",
+    "content": "node --import tsx scripts/validation/generate-content.ts",
     "models": "blender -b --factory-startup -P scripts/blender/build_islands.py",
     "models:hero": "blender -b --factory-startup -P scripts/blender/build_islands.py -- --hero",
     "models:check": "node --import tsx scripts/validation/validate-models.ts",

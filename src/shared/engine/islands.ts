@@ -11,10 +11,10 @@ export const ISLANDS: Record<IslandType, IslandDef> = {
     name: 'Waterfall',
     source: true,
     produces: ['water'],
-    blurb: 'Endless spring. Feeds water out of its spillway and pours down onto any island directly below.',
+    blurb: 'Endless spring: 3 water from its spillway and 2 poured straight down onto any island below.',
     ports: [
-      { side: S, dir: 'out', res: 'water' },
-      { side: 'D', dir: 'out', res: 'water' },
+      { side: S, dir: 'out', res: 'water', amount: 3 },
+      { side: 'D', dir: 'out', res: 'water', amount: 2 },
     ],
   },
   volcano: {
@@ -22,10 +22,10 @@ export const ISLANDS: Record<IslandType, IslandDef> = {
     name: 'Volcano',
     source: true,
     produces: ['heat'],
-    blurb: 'Vents heat from two opposite sides. Scorches neighbouring forests and farms on hazard days.',
+    blurb: 'Vents 2 heat from two opposite sides. Heat melts ice, but scorches forests, farms and villages it touches on hazard worlds.',
     ports: [
-      { side: E, dir: 'out', res: 'heat' },
-      { side: W, dir: 'out', res: 'heat' },
+      { side: E, dir: 'out', res: 'heat', amount: 2 },
+      { side: W, dir: 'out', res: 'heat', amount: 2 },
     ],
   },
   frozen: {
@@ -33,10 +33,10 @@ export const ISLANDS: Record<IslandType, IslandDef> = {
     name: 'Glacier',
     source: false,
     produces: ['water'],
-    blurb: 'Heat melts the reservoir, releasing water from the opposite side.',
+    blurb: '1 heat melts the reservoir, releasing 2 water from the opposite side.',
     ports: [
-      { side: W, dir: 'in', res: 'heat' },
-      { side: E, dir: 'out', res: 'water' },
+      { side: W, dir: 'in', res: 'heat', amount: 1 },
+      { side: E, dir: 'out', res: 'water', amount: 2 },
     ],
   },
   watermill: {
@@ -44,11 +44,11 @@ export const ISLANDS: Record<IslandType, IslandDef> = {
     name: 'Watermill',
     source: false,
     produces: ['electricity', 'water'],
-    blurb: 'Water flowing through turns the wheel. Power leaves one side; the water continues on.',
+    blurb: '2+ water flowing through turns the wheel: 1 power per 2 water (max 2). All the water continues on.',
     ports: [
-      { side: N, dir: 'in', res: 'water' },
-      { side: S, dir: 'out', res: 'water' },
-      { side: E, dir: 'out', res: 'electricity' },
+      { side: N, dir: 'in', res: 'water', amount: 2 },
+      { side: S, dir: 'out', res: 'water', amount: 0 },
+      { side: E, dir: 'out', res: 'electricity', amount: 1 },
     ],
   },
   forest: {
@@ -56,11 +56,11 @@ export const ISLANDS: Record<IslandType, IslandDef> = {
     name: 'Forest',
     source: false,
     produces: ['timber', 'water'],
-    blurb: 'Irrigated by a river. Passes water onward and sends timber to a neighbour.',
+    blurb: 'Drinks 1 water, passes the rest onward and sends 1 timber to a neighbour.',
     ports: [
-      { side: W, dir: 'in', res: 'water' },
-      { side: E, dir: 'out', res: 'water' },
-      { side: S, dir: 'out', res: 'timber' },
+      { side: W, dir: 'in', res: 'water', amount: 1 },
+      { side: E, dir: 'out', res: 'water', amount: 0 },
+      { side: S, dir: 'out', res: 'timber', amount: 1 },
     ],
   },
   farmland: {
@@ -68,11 +68,11 @@ export const ISLANDS: Record<IslandType, IslandDef> = {
     name: 'Farmland',
     source: false,
     produces: ['food', 'water'],
-    blurb: 'Irrigated by a river. Passes water onward and sends food to a neighbour.',
+    blurb: 'Drinks 1 water, passes the rest onward and grows 1 food. More than 4 water floods it.',
     ports: [
-      { side: N, dir: 'in', res: 'water' },
-      { side: S, dir: 'out', res: 'water' },
-      { side: E, dir: 'out', res: 'food' },
+      { side: N, dir: 'in', res: 'water', amount: 1 },
+      { side: S, dir: 'out', res: 'water', amount: 0 },
+      { side: E, dir: 'out', res: 'food', amount: 1 },
     ],
   },
   desert: {
@@ -80,10 +80,10 @@ export const ISLANDS: Record<IslandType, IslandDef> = {
     name: 'Desert',
     source: false,
     produces: ['minerals'],
-    blurb: 'Water refills the oasis and uncovers minerals for a neighbour.',
+    blurb: 'The oasis needs 2 water to return, then yields 1 minerals.',
     ports: [
-      { side: W, dir: 'in', res: 'water' },
-      { side: E, dir: 'out', res: 'minerals' },
+      { side: W, dir: 'in', res: 'water', amount: 2 },
+      { side: E, dir: 'out', res: 'minerals', amount: 1 },
     ],
   },
   village: {
@@ -91,12 +91,12 @@ export const ISLANDS: Record<IslandType, IslandDef> = {
     name: 'Village',
     source: false,
     produces: ['prosperity'],
-    blurb: 'Needs water, power and food. Timber makes it thrive.',
+    blurb: 'Needs 1 water, 1 power and 1 food. Thrives with 2 water, 2 power and timber. More than 4 water floods it.',
     ports: [
-      { side: W, dir: 'in', res: 'water' },
-      { side: N, dir: 'in', res: 'electricity' },
-      { side: E, dir: 'in', res: 'food' },
-      { side: S, dir: 'in', res: 'timber', optional: true },
+      { side: W, dir: 'in', res: 'water', amount: 1 },
+      { side: N, dir: 'in', res: 'electricity', amount: 1 },
+      { side: E, dir: 'in', res: 'food', amount: 1 },
+      { side: S, dir: 'in', res: 'timber', optional: true, amount: 1 },
     ],
   },
   crystal: {
@@ -104,11 +104,11 @@ export const ISLANDS: Record<IslandType, IslandDef> = {
     name: 'Crystal Spire',
     source: false,
     produces: ['crystal'],
-    blurb: 'Once powered, it beams whatever enters its relay terminal across gaps to the first island in line.',
+    blurb: 'Once powered, it beams up to 2 units of whatever enters its relay terminal across gaps to the first island in line.',
     ports: [
-      { side: S, dir: 'in', res: 'electricity' },
+      { side: S, dir: 'in', res: 'electricity', amount: 1 },
       { side: W, dir: 'in', res: 'relay', optional: true },
-      { side: N, dir: 'out', res: 'crystal' },
+      { side: N, dir: 'out', res: 'crystal', amount: 2 },
     ],
   },
 };
@@ -144,3 +144,8 @@ export function portSignature(type: IslandType, rot: number): string {
     .sort()
     .join(',');
 }
+
+/** Islands that flood when they receive more than this much water. */
+export const FLOOD_LIMIT: Partial<Record<IslandType, number>> = { farmland: 4, village: 4 };
+/** Islands harmed by a volcano vent facing them on hazard worlds. */
+export const HEAT_VULNERABLE: IslandType[] = ['forest', 'farmland', 'village'];

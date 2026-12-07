@@ -6,6 +6,8 @@ The world has shattered into floating islands. Every island has terminals on its
 
 Everyone on Reddit gets the same world each day (UTC). Solve it in as few moves as you can, then see how many distinct restorations the community found and whether you were the first to discover yours.
 
+Resources have capacity: a waterfall gives 3 water, a forest drinks 1 and passes the rest, a mill turns 2 water into power, a village needs water, power and food at once, too much water floods a farm. Beyond the daily world there is a 60-level campaign in six chapters, Architect and Survival challenges, a persistent personal world built from fragments you earn, a sandbox, and a community library of player-made puzzles that are proven solvable before they can be shared. See [docs/GAME_DESIGN.md](docs/GAME_DESIGN.md).
+
 ## How to play
 
 | Action | Touch / mouse | Keyboard |
@@ -15,7 +17,8 @@ Everyone on Reddit gets the same world each day (UTC). Solve it in as few moves 
 | Move or swap | Tap the destination, or drag | Arrow keys |
 | Deselect | Tap empty sky | `Esc` |
 | Undo / redo | Buttons | `Z` / `Y` |
-| Hint (costs points) | **Hint** | `H` |
+| Hint (costs points in the daily) | **Hint** | `H` |
+| Wait one turn (Survival) | **Wait** | `W` |
 | Orbit / zoom | Drag empty space, pinch / wheel | |
 
 Anchored islands (bronze chains) cannot move. A dashed ring on a terminal means that input is still unmet.
@@ -33,7 +36,7 @@ Anchored islands (bronze chains) cannot move. A dashed ring on a terminal means 
 - Devvit Web 0.15 (Hono server, Redis, Scheduler), Three.js r187, Vite, TypeScript.
 - Nine original low-poly island models generated procedurally in Blender 4.5 (`scripts/blender/build_islands.py`) and exported as GLB. No external or paid assets, and no CDN at runtime.
 - Deterministic graph simulation shared by the client and server (`src/shared/engine`). The server replays moves and never trusts a client-reported result.
-- 16 hand-designed daily puzzles. Each one is checked by an exhaustive BFS solver that proves the par and counts every distinct solution.
+- All levels come from `scripts/validation/generate-content.ts` (`npm run content`): a per-chapter spec, a simulated-annealing designer, objectives read off the designed world, a scramble with a known inverse, and BFS for exact par where it completes. `tests/content.test.ts` replays every stored solution.
 
 ## Develop
 
@@ -46,17 +49,18 @@ npm run serve:local    # local harness on http://localhost:5317/game.html (in-me
 npm test               # unit + integration (Vitest)
 npm run test:e2e       # headless Edge end-to-end against the local harness
 npm run models:check   # validates the GLBs against the port definitions
-npm run puzzles        # regenerates and re-verifies the puzzle set (~9 min)
+npm run content        # regenerates and re-verifies every level (campaign, daily, challenges)
 npm run models         # rebuilds the GLBs in Blender (add -- --hero for the splash art)
 ```
 
-On Reddit: `npx devvit login`, then `npx devvit upload` and `npx devvit playtest <your-test-subreddit>`. This project never runs `devvit publish`.
+On Reddit: `npx devvit login`, then `npx devvit upload` and `npx devvit playtest fracture_reality_dev`. This project never runs `devvit publish`.
 
 ## Layout
 
 ```
 src/shared/engine     simulation, moves, solver, scoring (pure, shared)
-src/shared/puzzles    puzzle templates, generated set, daily rotation
+src/shared/puzzles    templates, content.json (all levels), daily rotation
+src/shared            progression (stars, unlocks), community puzzle validator
 src/server            Devvit routes + server core (Redis-backed)
 src/client            splash + game pages, Three.js renderer, UI
 scripts/blender       procedural island models

@@ -27,7 +27,7 @@ export type LinkEnd = { from: THREE.Vector3; to: THREE.Vector3 };
 /** Glowing animated conduits for every resource link the simulation produced. */
 export class LinkLayer {
   readonly group = new THREE.Group();
-  private items: { mesh: THREE.Mesh; mat: THREE.ShaderMaterial; key: string; born: number }[] = [];
+  private items: { mesh: THREE.Mesh; mat: THREE.ShaderMaterial; key: string; born: number; weak: boolean }[] = [];
   ghost = false;
 
   constructor(ghost = false) {
@@ -47,6 +47,7 @@ export class LinkLayer {
         this.group.remove(existing.mesh);
         existing.mesh.geometry.dispose();
         existing.mesh.geometry = this.geometry(l, e);
+        existing.weak = !l.amount || !!l.stalled;
         this.group.add(existing.mesh);
         continue;
       }
@@ -67,7 +68,7 @@ export class LinkLayer {
       const mesh = new THREE.Mesh(this.geometry(l, e), mat);
       mesh.renderOrder = 5;
       this.group.add(mesh);
-      this.items.push({ mesh, mat, key, born: now });
+      this.items.push({ mesh, mat, key, born: now, weak: !l.amount || !!l.stalled });
       added.push(key);
     }
     this.items = this.items.filter((i) => {
@@ -99,13 +100,15 @@ export class LinkLayer {
       mid.y += 0.6;
       curve = new THREE.QuadraticBezierCurve3(a, mid, b);
     }
-    return new THREE.TubeGeometry(curve, 24, radius * (this.ghost ? 0.8 : 1), 8, false);
+    // Conduit thickness shows how many units flow (capacity model): 1 unit thin, 4+ thick.
+    const flow = 0.7 + 0.2 * Math.min(5, Math.max(0, l.amount ?? 1));
+    return new THREE.TubeGeometry(curve, 24, radius * flow * (this.ghost ? 0.8 : 1), 8, false);
   }
 
   update(dt: number, t: number, reduced: boolean) {
     for (const i of this.items) {
       i.mat.uniforms.uTime!.value = reduced ? 0 : t;
-      const target = this.ghost ? 0.45 : 1;
+      const target = (this.ghost ? 0.45 : 1) * (i.weak ? 0.25 : 1);
       i.mat.uniforms.uOpacity!.value += (target - i.mat.uniforms.uOpacity!.value) * Math.min(1, dt * 4);
     }
   }

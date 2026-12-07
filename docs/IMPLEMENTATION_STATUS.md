@@ -1,32 +1,32 @@
 # Implementation status
 
-Updated 2026-12-07 UTC. "Verified" means it was exercised by a test or a recorded run (see TEST_REPORT.md).
+Updated 2026-12-07 UTC. "Verified" means exercised by a test or a recorded run (see TEST_REPORT.md).
 
-| Phase | Status |
+## Expansion (gameplay and content)
+| Area | Status |
 | --- | --- |
-| 0 Environment | ✅ Node 24, Devvit CLI 0.15.4, Blender 4.5 (winget), Three.js template integrated manually (`devvit init` needs the web wizard) |
-| 1 Architecture | ✅ shared pure engine, server core behind a `Store` interface, Devvit routes as thin adapters |
-| 2 Islands (Blender) | ✅ 9 procedural GLBs, validated (9/9). Six are under the 5k-triangle target (deliberate) |
-| 3 Three.js engine | ✅ verified by e2e: touch and mouse taps, drag-and-drop, 90° rotation, move/swap, undo/redo/reset, hints. Implemented but not covered by automated tests: orbit/pinch, ghost link previews, reduced-motion toggle |
-| 4 Simulation | ✅ verified: least-fixed-point, cycle-safe, deterministic, replayed on the server |
-| 5 Daily puzzles | ✅ 16 worlds + tutorial, exact par and solution counts by BFS. The rotation repeats after 16 days |
-| 6 Scoring / streaks | ✅ verified |
-| 7 World Archive | ✅ verified locally: discoveries, first discoverer, leaderboard, spoiler gate, inspect, share, comment/subscribe buttons |
-| 8 Redis / Scheduler | ✅ code complete, logic verified against the in-memory store, including concurrency. ⏳ live Redis and cron need the playtest |
-| 9 Design system | ✅ midnight #0B1426, ivory/sand/cyan/emerald/amber/amethyst, serif headings, responsive desktop and phone |
-| 10 Performance | ✅ code paths (adaptive DPR, shadow downgrade, visibility pause, context loss, 183 KB gz JS, 2.4 MB models). ⏳ not measured on a real device |
-| 11 Tests | ✅ 40 unit/integration, 24 e2e, model and puzzle validators |
-| 12 Compliance | ✅ no paid or external assets, no runtime LLM, no automatic posting for users, `publish` script removed |
-| 13 Deploy / playtest | ⏳ **blocked on the developer**: `npx devvit login` (browser authorisation) |
-| 14 Submission docs | ✅ README, docs/SUBMISSION.md (draft Devpost text, demo script, checklist). Devpost is submitted manually by the developer |
+| Capacity simulation (engine v2) | ✅ verified: integer flows, pass-through amounts, shortages, floods, scorching, drought/monsoon/heatwave, stalled cycles, conservation, prosperity (`tests/capacity.test.ts`) |
+| Campaign | ✅ 60 levels in 6 chapters, 3–18 islands, gradual mechanics, teaching tips, gating, stars. Every stored solution is replayed (`tests/content.test.ts`); played in the browser (e2e) |
+| Daily Fracture | ✅ 60 generated worlds (two months), replay-verified, with exact BFS par and solution counts where the search completes. Primary action on the home screen; streaks, archive and leaderboard unchanged |
+| Architect | ✅ 10 blueprints: move budget, prosperity score, stars against an exhaustive optimum, per-blueprint leaderboard (server + e2e) |
+| Survival | ✅ 8 levels: timed crumbling ground, Wait move, amber/red warnings, falling islands (engine, server, e2e) |
+| My World | ✅ persistent board in Redis. Fragments unlock from campaign and daily progress, plus 6 cosmetic styles; the server validates layouts (server + e2e reload) |
+| Sandbox | ✅ every island type, any condition, local only. Built on the same board code as My World and the editor; no dedicated e2e scenario |
+| Community | ✅ editor → goals → scramble → BFS → shared validator → publish (5/day) → library → play → discoveries → explore solutions → user-triggered invite comment. Covered by server tests and e2e; the comment is stubbed in the local harness |
+| Start screen | ✅ desktop and phone layouts checked with screenshots |
+| 3D | ✅ instanced rock-shard backdrop (one draw call), flow-weighted conduits, raised terraces in My World and the editor, colour styles, falling islands. Existing adaptive quality kept. No new Blender models |
 
-## Next steps
-1. The developer completes `npx devvit login` in a terminal.
-2. `npm run deploy` (types + lint + `devvit upload`, private), then `npx devvit playtest <test-subreddit>` (under 200 members).
-3. Moderator menu → "FRACTURE: post today's world". Then verify on desktop and the Reddit mobile app: splash, expand to game, solve, result, archive, comment button (posts as you), subscribe, share.
-4. Record the demo video (script in SUBMISSION.md) and submit on Devpost manually.
+## Platform (unchanged from v1 unless noted)
+| Area | Status |
+| --- | --- |
+| Devvit app | `fracture-reality`, private uploads only, playtest r/fracture_reality_dev |
+| Server routes | added `/api/profile`, `/api/level`, `/api/architect/:id`, `/api/world`, `/api/community…` beside the original daily routes; mirrored in the local harness |
+| Models | 9 procedural GLBs (Blender 4.5), validated |
+| Compliance | no paid or external assets, no runtime LLM, no automatic posting for users, no `devvit publish` |
 
 ## Known limitations
-- A player who taps a second island while one is selected swaps the two (that's the documented control). Undo is one tap away.
-- The archive lists only the configurations players have actually found. For worlds with huge solution spaces (Cascade: 2,408) it is never "complete", by design.
-- Practice mode and the tutorial run offline. Daily scoring needs the server.
+- Some daily and late-campaign pars come from the constructed solution because the exhaustive search did not finish. Players can sometimes beat those pars, and every level is always solvable within par.
+- The daily rotation repeats after 60 days. `REUSE=1 DAYS=120 npm run content` extends it from the cache.
+- Real-device frame rates are not measured. Headless software rendering reports about 60 fps, which says nothing about phones.
+- Reddit-only behaviour (sign-in prompt, share sheet, comments posted as the user, scheduler) can only be checked in the playtest.
+- A player who taps a second island while one is selected swaps the two (the documented control). Undo is one tap away.

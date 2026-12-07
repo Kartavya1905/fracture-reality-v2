@@ -1,6 +1,6 @@
 # FRACTURE: agent notes
 
-Daily 3D puzzle for the Reddit Game of the Day Hackathon 2026 (deadline 2026-12-08, 6pm PST). Devvit Web app `fracture-daily`.
+Daily 3D puzzle for the Reddit Game of the Day Hackathon 2026 (deadline 2026-12-08, 6pm PST). Devvit Web app `fracture-reality` (playtest sub r/fracture_reality_dev).
 
 ## Hard rules
 - Work only inside this folder. `assets/references/*.png` is original artwork: read-only, never move or re-encode it.
@@ -12,13 +12,15 @@ Daily 3D puzzle for the Reddit Game of the Day Hackathon 2026 (deadline 2026-12-
 - Don't claim something works until it has been run. Never fabricate device performance numbers.
 
 ## Commands
-`npm run build` · `npm test` (Vitest) · `npm run test:e2e` (headless Edge, needs a build) · `npm run lint` · `npm run test:types` · `npm run models:check` · `npm run serve:local` (port 5317). Blender 4.5: `blender -b --factory-startup -P scripts/blender/build_islands.py -- [--only a,b] [--no-render] [--hero]`. Puzzle set: `npm run puzzles` (~9 min, rewrites `src/shared/puzzles/generated.json`).
+`npm run build` · `npm test` (Vitest) · `npm run test:e2e` (headless Edge, needs a build) · `npm run lint` · `npm run test:types` · `npm run models:check` · `npm run serve:local` (port 5317). Blender 4.5: `blender -b --factory-startup -P scripts/blender/build_islands.py -- [--only a,b] [--no-render] [--hero]`. All levels: `npm run content` (rewrites `src/shared/puzzles/content.json`: 60 campaign, 60 daily, 10 architect, 8 survival; `REUSE=1` resumes from caches). `generated.json` + `generate-puzzles.ts` are the legacy v1 set, unused.
 
 Windows tool PATH quirk: call node as `"C:\Program Files\nodejs\node.exe" --import tsx <file>` when `npx tsx` is unavailable.
 
 ## Architecture
 - `src/shared/engine`: types, island port defs (`islands.ts`), least-fixed-point simulation (`sim.ts`), moves/replay/canonical keys (`moves.ts`), BFS solver (`solver.ts`), scoring (`score.ts`). Pure and deterministic; shared by client and server.
-- `src/shared/puzzles`: template DSL (`templates.ts`) → generator → `generated.json`; daily rotation from EPOCH 2026-12-01 (`daily.ts`).
+- `src/shared/puzzles`: `content.json` from `scripts/validation/generate-content.ts`; daily rotation from EPOCH 2026-12-01 (`daily.ts`). Engine v2 is capacity-based (integer amounts on links, see docs/GAME_DESIGN.md).
+- `src/shared/progression.ts` (stars, gating, fragments, styles) and `src/shared/community.ts` (validator used by client and server). `src/server/core/modes.ts`: campaign/architect/survival completion, personal world, community library.
+- `src/client/game/builder.ts`: boards for My World, Sandbox and the editor.
 - `src/server/core/game.ts`: all game logic over a `Store` interface (Redis in Devvit, `MemoryStore` in tests and the local harness). Idempotency uses `hSetNX`. Keys are prefixed `f:v1`.
 - `src/client/game/main.ts`: modes (tutorial, daily, practice, inspect), HUD, results, archive. `src/client/rendering/world.ts`: scene, input, camera fit, picking.
 

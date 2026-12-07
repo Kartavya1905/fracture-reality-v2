@@ -33,6 +33,9 @@ export class World {
   private raycaster = new THREE.Raycaster();
   private sun: THREE.DirectionalLight;
   private dust: THREE.Points;
+  /** Drifting rock shards around the world: one InstancedMesh, one draw call. */
+  private shards: THREE.InstancedMesh;
+  private shardSeeds: { base: THREE.Vector3; spin: THREE.Euler; s: number; ph: number }[] = [];
   private burst: THREE.Points | null = null;
   private burstT = 0;
   private center = new THREE.Vector3();
@@ -77,6 +80,15 @@ export class World {
 
     this.dust = this.makeDust();
     this.scene.add(this.dust);
+    const nShards = Math.min(window.innerWidth, window.innerHeight) < 600 ? 22 : 44;
+    this.shards = new THREE.InstancedMesh(
+      new THREE.DodecahedronGeometry(1, 0),
+      new THREE.MeshStandardMaterial({ color: '#5b4a3c', roughness: 0.95, flatShading: true }),
+      nShards
+    );
+    this.shards.castShadow = false;
+    this.shards.receiveShadow = false;
+    this.scene.add(this.shards);
     this.scene.add(this.links.group, this.ghostLinks.group);
 
     this.controls = new OrbitControls(this.camera, canvas);
@@ -119,6 +131,43 @@ export class World {
         onProgress(done / ISLAND_TYPES.length);
       })
     );
+  }
+
+  private placeShards(box: THREE.Box3) {
+    // Deterministic per board size so the backdrop does not jump between identical worlds.
+    let a = Math.round(box.max.x * 7 + box.max.z * 13) || 1;
+    const rnd = () => ((a = (a * 16807) % 2147483647) / 2147483647);
+    const c = box.getCenter(new THREE.Vector3());
+    const size = box.getSize(new THREE.Vector3());
+    const rx = size.x / 2 + 10;
+    const rz = size.z / 2 + 10;
+    this.shardSeeds = [];
+    for (let i = 0; i < this.shards.count; i++) {
+      const ang = rnd() * Math.PI * 2;
+      const r = 1 + rnd() * 0.6;
+      this.shardSeeds.push({
+        base: new THREE.Vector3(c.x + Math.cos(ang) * rx * r, box.min.y - 6 + rnd() * 16, c.z + Math.sin(ang) * rz * r),
+        spin: new THREE.Euler(rnd() * 6, rnd() * 6, rnd() * 6),
+        s: 0.5 + rnd() * rnd() * 2.6,
+        ph: rnd() * 6.28,
+      });
+    }
+    this.updateShards(0);
+  }
+
+  private updateShards(t: number) {
+    const m = new THREE.Matrix4();
+    const q = new THREE.Quaternion();
+    const p = new THREE.Vector3();
+    const sc = new THREE.Vector3();
+    this.shardSeeds.forEach((d, i) => {
+      p.copy(d.base);
+      p.y += Math.sin(t * 0.35 + d.ph) * 0.8;
+      q.setFromEuler(new THREE.Euler(d.spin.x + t * 0.05, d.spin.y + t * 0.07, d.spin.z));
+      sc.set(d.s, d.s * 0.7, d.s);
+      this.shards.setMatrixAt(i, m.compose(p, q, sc));
+    });
+    this.shards.instanceMatrix.needsUpdate = true;
   }
 
   private makeDust(): THREE.Points {
@@ -184,8 +233,10 @@ export class World {
       const tpl = this.templates.get(isl.type);
       if (!tpl) return;
       const v = new IslandView(isl, tpl, () => this.reducedMotion);
-      const slot = puzzle.slots.find((s) => s.id === slotOf(i))!;
-      v.targetPos.copy(this.slotPosition(slot));
+      const slot = puzzle.slots.find((s) => s.id === slotOf(i));
+      if (slot) v.targetPos.copy(this.slotPosition(slot));
+      else v.targetPos.set(0, -400, 0); // fallen (survival)
+      v.root.visible = !!slot;
       v.root.position.copy(v.targetPos);
       v.setRotation(rotOf(i), true);
       if (isl.fixed) this.addAnchor(v);
@@ -194,6 +245,7 @@ export class World {
     });
     box.getCenter(this.center);
     this.bounds.copy(box);
+    this.placeShards(box);
     const sphere = new THREE.Sphere();
     box.getBoundingSphere(sphere);
     this.radius = sphere.radius;
@@ -281,11 +333,38 @@ export class World {
     if (!this.puzzle) return;
     this.puzzle.islands.forEach((isl, i) => {
       const v = this.views.get(isl.id);
+      if (!v) return;
       const slot = this.puzzle!.slots.find((s) => s.id === slotOf(i));
-      if (!v || !slot) return;
+      if (!slot) {
+        // Fell with crumbling ground: drop out of view.
+        v.targetPos.y = -260;
+        return;
+      }
+      v.root.visible = true;
       v.targetPos.copy(this.slotPosition(slot));
       v.setRotation(rotOf(i), false);
     });
+  }
+
+  /** Survival: crumbled slots vanish; doomed slots glow amber, red when they fall after the next move. */
+  markSlots(crumbled: ReadonlySet<number>, warn: ReadonlySet<number>, doomed: ReadonlySet<number> = new Set()) {
+    for (const [id, m] of this.slotMarkers) {
+      const mat = m.material as THREE.MeshBasicMaterial;
+      m.visible = !crumbled.has(id);
+      this.slotMeshes.get(id)!.layers.set(crumbled.has(id) ? 31 : this.pickLayer); // not pickable
+      if (warn.has(id)) {
+        mat.color.set('#ff5a3a');
+        mat.opacity = 0.6;
+      } else if (doomed.has(id) && mat.opacity <= 0.3) {
+        mat.color.set('#d08a2a');
+        mat.opacity = 0.34;
+      }
+    }
+  }
+
+  /** Cosmetic colour variant (personal world). */
+  tint(id: string, hex: string) {
+    this.views.get(id)?.setTint(hex);
   }
 
   applySim(sim: SimResult) {
@@ -452,7 +531,10 @@ export class World {
     }
     this.links.update(dt, t, this.reducedMotion);
     this.ghostLinks.update(dt, t, this.reducedMotion);
-    if (!this.reducedMotion) this.dust.rotation.y += dt * 0.01;
+    if (!this.reducedMotion) {
+      this.dust.rotation.y += dt * 0.01;
+      this.updateShards(t);
+    }
     if (this.burst) {
       this.burstT += dt;
       const pos = this.burst.geometry.getAttribute('position') as THREE.BufferAttribute;

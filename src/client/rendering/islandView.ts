@@ -7,7 +7,7 @@ export const SPACING = 12;
 export const LEVEL_HEIGHT = 7;
 export const TOP = 2;
 
-type Restorable = THREE.MeshStandardMaterial & { userData: { uRestore?: { value: number }; uScorch?: { value: number } } };
+type Restorable = THREE.MeshStandardMaterial & { userData: { uRestore?: { value: number }; uScorch?: { value: number }; base?: THREE.Color } };
 
 /** Inject a restoration uniform: 0 = drained, fractured grey; 1 = full colour. */
 export function makeRestorable(m: THREE.MeshStandardMaterial): Restorable {
@@ -165,6 +165,7 @@ export class IslandView {
       mesh.receiveShadow = true;
       const src = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
       const cloned = src.map((m) => makeRestorable((m as THREE.MeshStandardMaterial).clone()));
+      for (const c of cloned) c.userData.base = c.color.clone();
       mesh.material = Array.isArray(mesh.material) ? cloned : cloned[0]!;
       this.mats.push(...cloned);
       this.classify(mesh, cloned);
@@ -241,6 +242,11 @@ export class IslandView {
       this.badgeGroup.add(s);
       this.badges.push({ sprite: s, port: p });
     }
+  }
+
+  setTint(hex: string) {
+    const t = new THREE.Color(hex);
+    for (const m of this.mats) if (m.userData.base && !m.transparent) m.color.copy(m.userData.base).multiply(t);
   }
 
   setBadgeVisibility(v: number) {

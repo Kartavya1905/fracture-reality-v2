@@ -1,4 +1,17 @@
-import type { ArchiveResponse, CompleteResponse, ErrorResponse, HintResponse, InitResponse } from '../../shared/api';
+import type {
+  ArchiveResponse,
+  CommunityComplete,
+  CommunityEntry,
+  CommunityMeta,
+  CompleteResponse,
+  ErrorResponse,
+  HintResponse,
+  InitResponse,
+  LevelKind,
+  LevelResult,
+  Profile,
+} from '../../shared/api';
+import type { WorldPiece } from '../../shared/progression';
 import type { Move } from '../../shared/engine/types';
 
 export class ApiError extends Error {
@@ -43,4 +56,14 @@ export const api = {
   archive: (spoilers = false) => call<ArchiveResponse>(`/api/archive${spoilers ? '?spoilers=1' : ''}`),
   comment: (text: string) => post<{ ok: boolean }>('/api/comment', { text }),
   subscribe: () => post<{ ok: boolean }>('/api/subscribe', {}),
+  profile: () => call<Profile>('/api/profile'),
+  level: (kind: LevelKind, id: string, moves: Move[]) => post<LevelResult>('/api/level', { kind, id, moves }),
+  architectLeaders: (id: string) => call<{ leaders: { name: string; value: number }[] }>(`/api/architect/${encodeURIComponent(id)}`),
+  saveWorld: (world: WorldPiece[]) => post<{ world: WorldPiece[] }>('/api/world', { world }),
+  community: (offset = 0) => call<{ puzzles: CommunityMeta[] }>(`/api/community?offset=${offset}`),
+  communityGet: (id: string, play = false) => call<CommunityEntry>(`/api/community/${encodeURIComponent(id)}${play ? '?play=1' : ''}`),
+  communitySolutions: (id: string) => call<{ solutions: { code: string; by: string }[] }>(`/api/community/${encodeURIComponent(id)}/solutions`),
+  publish: (puzzle: unknown, solution: Move[]) => post<CommunityMeta>('/api/community', { puzzle, solution }),
+  communityComplete: (id: string, moves: Move[]) => post<CommunityComplete>(`/api/community/${encodeURIComponent(id)}/complete`, { moves }),
+  communityComment: (id: string, text: string) => post<{ ok: boolean }>(`/api/community/${encodeURIComponent(id)}/comment`, { text }),
 };

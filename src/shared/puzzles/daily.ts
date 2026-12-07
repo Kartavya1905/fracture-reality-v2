@@ -1,52 +1,39 @@
-import data from './generated.json';
+/**
+ * daily.ts: the shipped, pre-validated content (scripts/validation/generate-content.ts) and the
+ * deterministic daily rotation. Same UTC date -> same world for every player.
+ */
+import data from './content.json';
 import { dayNumber } from '../engine/score';
-import type { GeneratedPuzzle } from '../engine/types';
+import type { GeneratedPuzzle, Move } from '../engine/types';
 
-const { tutorial, puzzles } = data as unknown as { tutorial: GeneratedPuzzle; puzzles: GeneratedPuzzle[] };
+export type Level = GeneratedPuzzle & { exact: boolean; solution: Move[]; best?: number; bestExact?: boolean };
+type Content = { tutorial: Level; chapters: string[]; campaign: Level[]; daily: Level[]; architect: Level[]; survival: Level[] };
+const C = data as unknown as Content;
 
-export const TUTORIAL_PUZZLE: GeneratedPuzzle = tutorial;
-export const PUZZLES: readonly GeneratedPuzzle[] = puzzles;
+export const TUTORIAL_PUZZLE: GeneratedPuzzle = C.tutorial;
+export const CHAPTERS: readonly string[] = C.chapters;
+export const CAMPAIGN: readonly Level[] = C.campaign;
+export const ARCHITECT: readonly Level[] = C.architect;
+export const SURVIVAL: readonly Level[] = C.survival;
+export const DAILY: readonly Level[] = C.daily;
+/** Back-compat: every daily world. */
+export const PUZZLES: readonly GeneratedPuzzle[] = C.daily;
 
 /** First daily world. World numbers count from here. */
 export const EPOCH = '2026-12-01';
-
-/** Rotation interleaves difficulty so the week ramps without long runs of hard days. */
-const ORDER = [
-  'thaw',
-  'canal',
-  'brightvillage',
-  'millrun',
-  'powerline',
-  'steamvalley',
-  'oasis',
-  'cascade',
-  'bridge',
-  'frostchain',
-  'highland',
-  'festival',
-  'frostfire',
-  'glaciermill',
-  'lavafields',
-  'crossing',
-];
-
-const byId = new Map(PUZZLES.map((p) => [p.id, p]));
-const ROTATION: GeneratedPuzzle[] = [
-  ...ORDER.map((id) => byId.get(id)).filter((p): p is GeneratedPuzzle => !!p),
-  ...PUZZLES.filter((p) => !ORDER.includes(p.id)),
-];
 
 export function worldNumber(day: string): number {
   return dayNumber(day) - dayNumber(EPOCH) + 1;
 }
 
-/** Same day -> same puzzle for every player. */
+/** Same day -> same puzzle for every player. The set covers DAILY.length days (60), then repeats. */
 export function dailyPuzzle(day: string): GeneratedPuzzle {
-  const n = ROTATION.length;
+  const n = DAILY.length;
   const idx = (((worldNumber(day) - 1) % n) + n) % n;
-  return ROTATION[idx]!;
+  return DAILY[idx]!;
 }
 
-export function puzzleById(id: string): GeneratedPuzzle | undefined {
-  return id === TUTORIAL_PUZZLE.id ? TUTORIAL_PUZZLE : byId.get(id);
+const ALL = new Map<string, Level>([C.tutorial, ...C.campaign, ...C.daily, ...C.architect, ...C.survival].map((p) => [p.id, p]));
+export function puzzleById(id: string): Level | undefined {
+  return ALL.get(id);
 }

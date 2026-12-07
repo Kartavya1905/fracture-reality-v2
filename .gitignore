@@ -6,3 +6,5 @@ dist
 assets/previews/_sheet.png
 test-results
 playwright-report
+scripts/validation/.campaign-cache.json
+scripts/validation/.daily-cache.json
