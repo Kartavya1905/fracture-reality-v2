@@ -1809,6 +1809,8 @@ function wireUi() {
     fixed: () => ctl.puzzle.islands.map((isl, i) => (isl.fixed ? ctl.state.slot[i]! : -1)).filter((x) => x >= 0),
     occupied: () => ctl.puzzle.slots.map((s) => s.id).filter((id) => ctl.islandAt(id) !== undefined),
     reality: () => ({ active: activeR, vision, state: ctl.state }),
+    ghosts: () => world.ghostInfo(),
+    tilt: (deg: number) => world.tiltTo(deg),
     // QA only: opens a reality level directly (the server still enforces gating when a result is saved).
     openReality: (id: string) => {
       const l = REALITIES.find((x) => x.id === id);

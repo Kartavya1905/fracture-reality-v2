@@ -715,6 +715,24 @@ async function realities(browser: Browser) {
     await page.click('#r-home').catch(() => undefined);
     if (!(await page.isVisible('#home'))) await page.click('#home-btn');
   }
+  // Tiers: from a steep camera the upper island (r3-1 slot 24 sits on slot 20) turns see-through,
+  // taps reach the lower island through it, and the ghost itself stays selectable.
+  type Qa = { openReality(id: string): void; tilt(d: number): void; ghosts(): { ghosts: number[] }; project(s: number): { x: number; y: number } | null };
+  await page.evaluate(() => (window as unknown as { __fracture: Qa }).__fracture.openReality('r3-1'));
+  await page.waitForTimeout(900);
+  await page.keyboard.press('2');
+  await page.waitForTimeout(1200);
+  await page.evaluate(() => (window as unknown as { __fracture: Qa }).__fracture.tilt(64));
+  await page.waitForTimeout(600);
+  const g = await page.evaluate(() => (window as unknown as { __fracture: Qa }).__fracture.ghosts());
+  check('steep view ghosts the upper tier', g.ghosts.includes(24), JSON.stringify(g));
+  for (const slot of [20, 24]) {
+    const pt = await page.evaluate((sl) => (window as unknown as { __fracture: Qa }).__fracture.project(sl), slot);
+    if (pt) await page.mouse.click(pt.x, pt.y);
+    await page.waitForTimeout(300);
+    check(`tap selects slot ${slot} ${slot === 20 ? 'through the ghost' : 'on the ghost'}`, (await snap(page)).selected === slot, `selected ${(await snap(page)).selected}`);
+  }
+  await page.screenshot({ path: join(SHOTS, 'desktop-16-tier-ghost.png') });
   await page.context().close();
 }
 

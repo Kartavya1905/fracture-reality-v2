@@ -4,10 +4,11 @@ import type { IslandPlacement, IslandStatus, PortDef } from '../../shared/engine
 import { RES_HEX, drawGlyph, type IconKind } from '../ui/icons';
 
 export const SPACING = 12;
-export const LEVEL_HEIGHT = 7;
+/** Height between tiers: islands are up to ~7 tall, so 13 leaves a clear gap to see the lower tier through. */
+export const LEVEL_HEIGHT = 13;
 export const TOP = 2;
 
-type Restorable = THREE.MeshStandardMaterial & { userData: { uRestore?: { value: number }; uScorch?: { value: number }; base?: THREE.Color } };
+type Restorable = THREE.MeshStandardMaterial & { userData: { uRestore?: { value: number }; uScorch?: { value: number }; base?: THREE.Color; ownAlpha?: boolean } };
 
 /** Inject a restoration uniform: 0 = drained, fractured grey; 1 = full colour. */
 export function makeRestorable(m: THREE.MeshStandardMaterial): Restorable {
@@ -154,6 +155,10 @@ export class IslandView {
   readonly targetPos = new THREE.Vector3();
   /** While dragged: where the pointer holds the island (it follows quickly and leans into the motion). */
   carry: THREE.Vector3 | null = null;
+  /** 1 = solid; lower while this island hides a lower tier from the camera (see World.updateOcclusion). */
+  fadeTarget = 1;
+  private fade = 1;
+  private ghost = false;
   private tilt = new THREE.Vector2();
   private lastPos = new THREE.Vector3();
   /** Seconds since landing from a drag (squash and settle); < 0 waits, NaN is idle. */
@@ -176,6 +181,7 @@ export class IslandView {
       this.mats.push(...cloned);
       this.classify(mesh, cloned);
     });
+    for (const m of this.mats) m.userData.ownAlpha = m.transparent;
     this.body.add(model);
     this.root.add(this.body);
     this.root.add(this.badgeGroup);
@@ -252,10 +258,11 @@ export class IslandView {
 
   setTint(hex: string) {
     const t = new THREE.Color(hex);
-    for (const m of this.mats) if (m.userData.base && !m.transparent) m.color.copy(m.userData.base).multiply(t);
+    for (const m of this.mats) if (m.userData.base && !m.userData.ownAlpha) m.color.copy(m.userData.base).multiply(t);
   }
 
   setBadgeVisibility(v: number) {
+    v *= 0.5 + 0.5 * this.fade;
     for (const b of this.badges) b.sprite.material.opacity = v;
     this.badgeGroup.visible = v > 0.01;
   }
@@ -304,6 +311,7 @@ export class IslandView {
     this.yaw += (this.yawTarget - this.yaw) * (rm ? 1 : 1 - Math.exp(-dt * 12));
     this.lift += (this.liftTarget - this.lift) * (rm ? 1 : 1 - Math.exp(-dt * 10));
     this.body.rotation.y = this.yaw;
+    this.updateFade(dt, rm);
     this.badgeGroup.rotation.y = 0;
     // Badges stay in world-aligned side positions (ports are rebuilt on rotation), body animates.
     const bob = rm ? 0 : Math.sin(t * 0.8 + this.bobPhase) * 0.12;
@@ -339,11 +347,11 @@ export class IslandView {
     const e = this.restore;
     for (const w of this.anim.water) {
       const m = w.material as THREE.MeshStandardMaterial;
-      const target = on ? 0.88 : 0;
+      const target = (on ? 0.88 : 0) * this.fade;
       m.opacity += (target - m.opacity) * k;
       w.visible = m.opacity > 0.02;
       if (m.map && !rm) m.map.offset.y = (t * 0.45) % 1;
-      if (w.name === 'water_fall' || w.name === 'water_down') w.scale.y = Math.max(0.01, m.opacity / 0.88);
+      if (w.name === 'water_fall' || w.name === 'water_down') w.scale.y = Math.max(0.01, Math.min(1, m.opacity / (0.88 * Math.max(this.fade, 0.05))));
     }
     for (const s of this.anim.spin) if (on && !rm) s.obj.rotateOnAxis(s.axis, dt * s.speed);
     for (const g of this.anim.grow) g.scale.y += ((on ? 1 : 0.22) - g.scale.y) * (rm ? 1 : 1 - Math.exp(-dt * 1.8));
@@ -356,10 +364,36 @@ export class IslandView {
     }
     for (const ice of this.anim.ice) {
       const m = ice.material as THREE.MeshStandardMaterial;
-      const target = on ? 0 : 1;
-      m.opacity += (target - m.opacity) * (rm ? 1 : 1 - Math.exp(-dt * 1.2));
+      const target = (on ? 0 : 1) * this.fade;
+      m.opacity += (target - m.opacity) * (rm ? 1 : 1 - Math.exp(-dt * (this.fade < 1 ? 8 : 1.2)));
       ice.visible = m.opacity > 0.02;
     }
+  }
+
+  /** Ghosting: an upper-tier island turns see-through (no depth write, no shadow) while it hides what is below. */
+  private updateFade(dt: number, rm: boolean) {
+    this.fade += (this.fadeTarget - this.fade) * (rm ? 1 : 1 - Math.exp(-dt * 8));
+    if (Math.abs(this.fade - this.fadeTarget) < 0.01) this.fade = this.fadeTarget;
+    const ghost = this.fade < 0.995;
+    if (ghost !== this.ghost) {
+      this.ghost = ghost;
+      for (const m of this.mats) {
+        if (m.userData.ownAlpha) continue;
+        m.transparent = ghost;
+        m.depthWrite = !ghost;
+        m.opacity = 1;
+        m.needsUpdate = true;
+      }
+      this.body.traverse((o) => {
+        if ((o as THREE.Mesh).isMesh && !o.name.startsWith('water_')) o.castShadow = !ghost;
+      });
+    }
+    if (ghost) for (const m of this.mats) if (!m.userData.ownAlpha) m.opacity = this.fade;
+  }
+
+  /** True while see-through: taps go to what is behind it first. */
+  get ghosted() {
+    return this.fade < 0.7;
   }
 
   dispose() {

@@ -673,6 +673,18 @@ export class World {
     this.controls.update();
   }
 
+  /** QA: set the camera's elevation above the horizon (degrees), keeping its heading and distance. */
+  tiltTo(deg: number) {
+    const t = this.controls.target;
+    const off = this.camera.position.clone().sub(t);
+    const s = new THREE.Spherical().setFromVector3(off);
+    s.phi = Math.min(this.controls.maxPolarAngle, Math.max(this.controls.minPolarAngle, Math.PI / 2 - (deg * Math.PI) / 180));
+    this.camera.position.copy(t).add(new THREE.Vector3().setFromSpherical(s));
+    this.camera.lookAt(t);
+    this.userMovedCamera = true;
+    this.controls.update();
+  }
+
   /** Pick an island up: it rises above the board and follows the pointer until `endCarry`. */
   beginCarry(id: string) {
     const v = this.views.get(id);
@@ -793,14 +805,38 @@ export class World {
       const ndc = new THREE.Vector2(((ev.clientX - r.left) / r.width) * 2 - 1, -((ev.clientY - r.top) / r.height) * 2 + 1);
       // The island model under the pointer wins; the slot boxes catch empty spots and near misses.
       this.islandRay.setFromCamera(ndc, this.camera);
-      const bodies = [...this.views.values()].filter((v) => v !== this.carried && v.root.visible && (v.body.userData.slot ?? -1) >= 0).map((v) => v.body);
-      for (const h of this.islandRay.intersectObjects(bodies, true)) {
-        let o: THREE.Object3D | null = h.object;
-        while (o && o.userData.slot === undefined) o = o.parent;
-        if (o && o.userData.slot >= 0) return o.userData.slot as number;
+      // A ghosted (see-through) upper island lets taps reach what is visible behind it first.
+      const live = [...this.views.values()].filter((v) => v !== this.carried && v.root.visible && (v.body.userData.slot ?? -1) >= 0);
+      const bodyHit = (vs: IslandView[]): number | null => {
+        for (const h of this.islandRay.intersectObjects(vs.map((v) => v.body), true)) {
+          let o: THREE.Object3D | null = h.object;
+          while (o && o.userData.slot === undefined) o = o.parent;
+          if (o && o.userData.slot >= 0) return o.userData.slot as number;
+        }
+        return null;
+      };
+      const solid = bodyHit(live.filter((v) => !v.ghosted));
+      const ghost = bodyHit(live.filter((v) => v.ghosted));
+      if (solid !== null && ghost !== null) {
+        // Both under the pointer (one seen through the other): take the island whose top centre is nearer the tap.
+        const d = (slot: number) => {
+          const q = this.project(slot, 2.3);
+          return q ? Math.hypot(q.x - ev.clientX, q.y - ev.clientY) : Infinity;
+        };
+        return d(ghost) < d(solid) ? ghost : solid;
       }
+      if (solid !== null) return solid;
       this.raycaster.setFromCamera(ndc, this.camera);
+      const ghostSlots = new Set(live.filter((v) => v.ghosted).map((v) => v.body.userData.slot as number));
       const hits = this.raycaster.intersectObjects([...this.slotMeshes.values()], false);
+      const open = hits.find((h) => !ghostSlots.has(h.object.userData.slot as number));
+      if (ghost !== null && open) {
+        const q = this.project(ghost, 2.3);
+        const o = this.project(open.object.userData.slot as number, 2.3);
+        if (q && o) return Math.hypot(q.x - ev.clientX, q.y - ev.clientY) <= Math.hypot(o.x - ev.clientX, o.y - ev.clientY) ? ghost : (open.object.userData.slot as number);
+      }
+      if (ghost !== null) return ghost;
+      if (open) return open.object.userData.slot as number;
       return hits.length ? (hits[0]!.object.userData.slot as number) : null;
     };
     /** While carrying: the slot the island floats over. */
@@ -875,11 +911,67 @@ export class World {
     return { x: ((p.x + 1) / 2) * r.width + r.left, y: ((1 - p.y) / 2) * r.height + r.top };
   }
 
+  /** Points on a lower island's top (centre, edge midpoints, corners) that must stay visible. */
+  private static readonly OCC_SAMPLES = [-4, 0, 4].flatMap((dx) => [-4, 0, 4].map((dz) => [dx, dz] as const));
+  private occRay = new THREE.Ray();
+  private occBox = new THREE.Box3();
+  private occHit = new THREE.Vector3();
+  private occP = new THREE.Vector3();
+
+  /**
+   * No blind spots between tiers: an island on a higher level fades to a ghost whenever it stands between the
+   * camera and a lower slot (an island or an empty drop spot), so both tiers stay readable from any angle.
+   */
+  private updateOcclusion() {
+    const puzzle = this.puzzle;
+    if (!puzzle || !puzzle.slots.some((s) => s.level > 0)) return;
+    const cam = this.camera.position;
+    const levelOf = (slot: number) => puzzle.slots.find((s) => s.id === slot)?.level ?? 0;
+    for (const v of this.views.values()) {
+      const lv = levelOf(v.body.userData.slot ?? -1);
+      if (lv === 0 || !v.root.visible || v === this.carried) {
+        v.fadeTarget = 1;
+        continue;
+      }
+      const p = v.root.position;
+      this.occBox.min.set(p.x - 5, p.y - 0.4, p.z - 5);
+      this.occBox.max.set(p.x + 5, p.y + 6.5, p.z + 5);
+      let hides = false;
+      for (const s of puzzle.slots) {
+        if (s.level >= lv) continue;
+        const base = this.slotPosition(s);
+        let blocked = 0;
+        for (const [dx, dz] of World.OCC_SAMPLES) {
+          this.occP.set(base.x + dx, base.y + TOP + 0.6, base.z + dz);
+          const dist = cam.distanceTo(this.occP);
+          this.occRay.origin.copy(cam);
+          this.occRay.direction.copy(this.occP).sub(cam).normalize();
+          if (this.occRay.intersectBox(this.occBox, this.occHit) && cam.distanceTo(this.occHit) < dist - 0.5) blocked++;
+        }
+        // Hysteresis: once ghosted, stay see-through until nothing below is covered (no flicker at the edge).
+        if (blocked >= (v.fadeTarget < 1 ? 1 : 2)) {
+          hides = true;
+          break;
+        }
+      }
+      v.fadeTarget = hides ? 0.26 : 1;
+    }
+  }
+
+  /** QA: slots whose island is currently see-through, plus the camera elevation in degrees. */
+  ghostInfo() {
+    this.updateOcclusion();
+    const c = this.camera.position.clone().sub(this.controls.target);
+    const ghosts = [...this.views.values()].filter((v) => v.fadeTarget < 1).map((v) => v.body.userData.slot as number);
+    return { ghosts, elevation: Math.round((Math.asin(c.y / c.length()) * 180) / Math.PI) };
+  }
+
   private frame() {
     if (!this.running) return;
     const dt = Math.min(this.clock.getDelta(), 0.05);
     const t = this.clock.elapsedTime;
     this.controls.update();
+    this.updateOcclusion();
     for (const v of this.views.values()) {
       v.update(dt, t);
       v.setBadgeVisibility(this.badgeOpacity);

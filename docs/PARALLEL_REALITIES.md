@@ -77,6 +77,11 @@ Entangled twins are joined by a violet thread. Reality chips show a dot while a 
 **Reality Vision** (V): Normal, Resource (dormant islands greyed, all terminals shown), Hazard (scorched, flooded
 and doomed islands red), Quantum (rifts, crystals and twins glow).
 
+**Tiers without blind spots.** Levels sit 13 units apart (islands are up to ~7 tall), leaving a clear gap. Whenever
+an upper island stands between the camera and a lower slot (island or empty drop spot), it fades to a see-through
+ghost that casts no shadow, so both tiers read from any angle. Taps reach a solid island seen through a ghost; when a
+tap covers both, the island whose top centre is nearer the pointer wins, so the ghost stays selectable.
+
 Audio: island sounds are spatial, so gliding to another reality crossfades the mix by distance. Crossing plays a
 whoosh at that reality's signature pitch; each power and each discovery has its own cue.
 
