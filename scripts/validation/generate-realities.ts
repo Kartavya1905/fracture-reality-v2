@@ -445,7 +445,7 @@ for (const [ci, ch] of CHAPTERS.entries()) {
     let made: Built | null = null;
     for (let s = Number(process.env.SEED_FROM ?? 0); s < 30 + Number(process.env.SEED_FROM ?? 0) && !made; s++) {
       log(`  r${ci + 1}-${li + 1} seed ${s}`);
-      const b = build(`r${ci + 1}-${li + 1}`, TITLES[ci]![li]!, 7919 * (ci + 1) + 131 * li + 100_003 * s, { ...ch.spec, par: [ch.spec.par[0] + (li >= 2 ? 1 : 0), ch.spec.par[1]], ...(WANT ? { want: WANT, tiers: 'both' as const } : {}) }, ci + 1, li === 0 ? ch.teach : undefined, log);
+      const b = build(`r${ci + 1}-${li + 1}`, TITLES[ci]![li]!, 7919 * (ci + 1) + 131 * li + 100_003 * s, { ...ch.spec, par: [process.env.PAR_MIN ? Number(process.env.PAR_MIN) : ch.spec.par[0] + (li >= 2 ? 1 : 0), ch.spec.par[1]], ...(WANT ? { want: WANT, tiers: 'both' as const } : {}) }, ci + 1, li === 0 ? ch.teach : undefined, log);
       if (b && !seen.has(sig(b))) made = b;
     }
     if (!made) throw new Error(`could not build r${ci + 1}-${li + 1}`);

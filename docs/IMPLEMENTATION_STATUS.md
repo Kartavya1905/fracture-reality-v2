@@ -2,6 +2,17 @@
 
 Updated 2026-12-07 UTC. "Verified" means exercised by a test or a recorded run (see TEST_REPORT.md).
 
+## V2: Parallel Realities (this copy only; see PARALLEL_REALITIES.md)
+| Area | Status |
+| --- | --- |
+| Engine | ✅ verified: realities, rifts, 7 data-driven laws, 5 powers with charges, atomic entanglement, temporal clock + rewind, cross-reality loops stalled, canonical keys, solver over powers (`tests/realities.test.ts`). All V1 levels and tests unchanged |
+| Content | ✅ 24 two-reality levels in 6 chapters + 7 advanced dailies (every 4th daily world). Each one re-verified by tests: witness replays to 3★ in exactly par, interconnected (no solution without rifts/phase/link), chapter power necessary, every secret reachable (`tests/realities-content.test.ts`) |
+| Server | ✅ level kind `realities`, gating, replay verification, secrets only from the server replay, first discoverer via `hSetNX` (concurrency test), daily discoveries |
+| Client | ✅ both realities in 3D with camera glide, law plates and sky, portals, rift/quantum arcs, twin threads, switcher with pending dots, power buttons, Reality Vision (4 modes), hints that jump to the right reality, phone layout. Played through the real controls in e2e (rifts, thermal, gravity, entanglement, link, phase, rewind) |
+| Audio | ✅ crossing whoosh per law, one cue per power, discovery chord; spatial mix follows the camera between realities. ⚠️ not heard on a device |
+| Restoration and postcards | ✅ the camera pulls back over every reality on a win (instant with Reduce motion). Postcard image (3D snapshot + title, stars, secrets) only where the page can share or download a file; hidden inside the embedded Reddit view |
+| Not built | Living worlds (optional) and a scripted multi-shot cinematic. The community editor still makes one-reality puzzles |
+
 ## Expansion (gameplay and content)
 | Area | Status |
 | --- | --- |
@@ -32,7 +43,7 @@ Updated 2026-12-07 UTC. "Verified" means exercised by a test or a recorded run (
 ## Platform (unchanged from v1 unless noted)
 | Area | Status |
 | --- | --- |
-| Devvit app | `fracture-reality`, private uploads only, playtest r/fracture_reality_dev |
+| Devvit app | V2 is its own app `fracture-reality-v2` (Redis prefix `f:v2`), private uploads only. Creating the app needs the owner's browser approval; until then V2 has not been uploaded. V1 stays `fracture-reality` on r/fracture_reality_dev |
 | Server routes | added `/api/profile`, `/api/level`, `/api/architect/:id`, `/api/world`, `/api/community…` beside the original daily routes; mirrored in the local harness |
 | Models | 9 procedural GLBs (Blender 4.5), validated |
 | Compliance | no paid or external assets, no runtime LLM, no automatic posting for users, no `devvit publish` |

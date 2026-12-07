@@ -1,5 +1,31 @@
 # Test report
 
+## V2: Parallel Realities (FRACTURE_V2 only), 2026-12-07
+
+| Suite | Command | Result |
+| --- | --- | --- |
+| Types, lint | `npx tsc --build`, `npm run lint` | clean |
+| Unit + integration | `npm test` | **198 / 198 pass** (adds `realities.test.ts` 17 and `realities-content.test.ts` 86; every V1 test unchanged) |
+| Reality content | `generate-realities.ts` (parallel parts, `MERGE=1`) | 24 levels + 7 dailies, each with exact BFS par and a witness |
+| End-to-end | `npm run build && npm run test:e2e` | **120 / 120 checks pass** (V1 scenarios plus the realities scenario) |
+
+`tests/realities-content.test.ts` re-checks every shipped reality level: two realities with at least one rift, unsolved
+start, the witness gives 3★ in exactly par, **interconnected** (search finds no solution with rifts, phase and links
+removed), the chapter's power is **necessary** (no solution with zero charges; chapters 2, 3, 5, 6), entangled twins
+live in different realities, the listed secrets equal what the witness shows, and the six secrets are all reachable.
+Server: chapter gating (3 of 4), replay verification, locked and unsolved rejection, a reality level cannot be
+submitted as campaign, four concurrent finders of one secret produce exactly one first discoverer, daily discoveries
+only from a solved replay of that day's world. `REALITY_EVERY`: world #8 (2026-12-08) is a two-reality world.
+
+The e2e realities scenario (headless Edge, keyboard and taps): the expansion menu (6 chapters, 6 secrets), r1-1 to
+r2-1 solved with 3★ confirmed by the server and Next level each time, the switcher (chip per reality, Both, Vision),
+switching reality, Vision cycling, power buttons with charges, then r3-1 (gravity), r4-1 (entanglement), r5-1
+(rewind), r6-1 (quantum link) and r2-3 (thermal + phase) solved through the real controls. Screenshots
+`desktop-11` to `desktop-15`. The phone layout of the switcher and powers was checked by screenshot (375×812).
+Not measured: frame rate on real devices; audio by ear.
+
+## V1 baseline
+
 Last full run: 2026-12-07 (UTC), Windows 11, Node 24, after fixing pars and hints so every star level can be 3-starred (and, before it, level saves that survive server failures, the spatial audio system,, before it, two-way turning, tap-only selection, the Move button and drag-and-drop).
 
 | Suite | Command | Result |
