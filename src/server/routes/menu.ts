@@ -1,42 +1,23 @@
 import { Hono } from 'hono';
 import type { UiResponse } from '@devvit/web/shared';
 import { context } from '@devvit/web/server';
-import { createPost } from '../core/post';
+import { ensureDailyPost } from '../core/post';
+import { store } from './api';
 
 export const menu = new Hono();
 
 menu.post('/post-create', async (c) => {
   try {
-    const post = await createPost();
-
+    const { postId, created } = await ensureDailyPost(store);
     return c.json<UiResponse>(
       {
-        navigateTo: `https://reddit.com/r/${context.subredditName}/comments/${post.id}`,
+        showToast: created ? 'Today’s world is live.' : 'Today’s world already exists. Opening it.',
+        navigateTo: `https://reddit.com/r/${context.subredditName}/comments/${postId.replace('t3_', '')}`,
       },
       200
     );
   } catch (error) {
-    console.error(`Error creating post: ${error}`);
-    return c.json<UiResponse>(
-      {
-        showToast: 'Failed to create post',
-      },
-      400
-    );
+    console.error(`[fracture] post-create failed: ${error}`);
+    return c.json<UiResponse>({ showToast: 'Could not create today’s world.' }, 400);
   }
-});
-
-menu.post('/example-form', async (c) => {
-  return c.json<UiResponse>(
-    {
-      showForm: {
-        name: 'exampleForm',
-        form: {
-          title: 'Example form',
-          fields: [{ name: 'message', label: 'Message', type: 'string' }],
-        },
-      },
-    },
-    200
-  );
 });

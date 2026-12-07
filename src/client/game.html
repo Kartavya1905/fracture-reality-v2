@@ -1,35 +1,63 @@
 <!doctype html>
 <html lang="en">
   <head>
-    <link rel="stylesheet" type="text/css" href="game.css" />
     <meta charset="UTF-8" />
-    <meta
-      name="viewport"
-      content="initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, width=device-width, height=device-height, user-scalable=0"
-    />
-    <meta name="apple-mobile-web-app-capable" content="yes" />
-    <meta name="full-screen" content="yes" />
-    <meta name="x5-fullscreen" content="true" />
-    <meta name="360-fullscreen" content="true" />
-    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <link rel="icon" href="data:," />
+    <meta name="viewport" content="initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, width=device-width, height=device-height, user-scalable=0" />
+    <meta name="color-scheme" content="dark" />
+    <title>FRACTURE · Rebuild Reality</title>
+    <link rel="stylesheet" href="./styles/game.css" />
   </head>
   <body>
-    <canvas id="bg"></canvas>
-    <div class="overlay">
-      <h1 class="title" id="title"></h1>
-      <p class="description">Edit <span class="code">src/client/splash.ts</span> to get started.</p>
-      <div class="counter-row">
-        <!-- Counter buttons removed. Value updated programmatically. -->
-        <span class="counter-value" id="counter-value">0</span>
-      </div>
-      <footer class="footer">
-        <div class="docs-link" tabindex="0" id="docs-link">Docs</div>
-        <span class="divider">|</span>
-        <div class="docs-link" tabindex="0" id="playtest-link">r/Devvit</div>
-        <span class="divider">|</span>
-        <div class="docs-link" tabindex="0" id="discord-link">Discord</div>
-      </footer>
+    <canvas id="scene" aria-label="Floating islands of today's world. Tap an island to select it, tap it again to rotate, tap another place to move it."></canvas>
+
+    <div id="loading" class="loading" role="status" aria-live="polite">
+      <div class="mark">FRACTURE</div>
+      <div class="tagline">A broken world. Infinite possibilities. One daily challenge.</div>
+      <div class="bar"><span id="load-bar"></span></div>
+      <div id="load-msg" class="load-msg">Gathering the fragments…</div>
     </div>
-    <script type="module" src="game.ts" defer></script>
+
+    <header class="top" id="top" hidden>
+      <button class="brand" id="brand" aria-label="Show today's story and objectives">
+        <span class="world" id="world-label">World</span>
+        <span class="title" id="world-title"></span>
+      </button>
+      <div class="top-right">
+        <div class="moves" aria-live="polite"><b id="moves">0</b><span id="par-label">/ par</span></div>
+        <button class="icon-btn" id="archive-btn" aria-label="World Archive and leaderboard"><svg viewBox="0 0 24 24"><path d="M4 5h16v4H4zM5 9h14v10H5zM10 12h4"/></svg></button>
+        <button class="icon-btn" id="settings-btn" aria-label="Settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1L7 17M17 7l2.1-2.1"/></svg></button>
+      </div>
+    </header>
+
+    <ul class="objectives" id="objectives" hidden aria-label="Objectives"></ul>
+    <div class="banner" id="banner" hidden></div>
+    <div class="coach" id="coach" hidden role="status" aria-live="polite"></div>
+    <div class="info" id="info" hidden></div>
+
+    <nav class="actions" id="actions" hidden aria-label="Game controls">
+      <button id="undo-btn" aria-label="Undo (Z)"><svg viewBox="0 0 24 24"><path d="M9 7L4 12l5 5M4 12h11a5 5 0 010 10h-2"/></svg><span>Undo</span></button>
+      <button id="redo-btn" aria-label="Redo (Y)"><svg viewBox="0 0 24 24"><path d="M15 7l5 5-5 5M20 12H9a5 5 0 000 10h2"/></svg><span>Redo</span></button>
+      <button id="rotate-btn" class="primary" aria-label="Rotate selected island (R)"><svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 11-3-6.2M20 4v5h-5"/></svg><span>Rotate</span></button>
+      <button id="hint-btn" aria-label="Hint (H)"><svg viewBox="0 0 24 24"><path d="M9 18h6M10 21h4M12 3a6 6 0 00-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0012 3z"/></svg><span>Hint</span></button>
+      <button id="reset-btn" aria-label="Reset world"><svg viewBox="0 0 24 24"><path d="M4 4v6h6M4.5 15a8 8 0 101.6-8.6L4 10"/></svg><span>Reset</span></button>
+    </nav>
+
+    <div class="sheet" id="settings" hidden role="dialog" aria-label="Settings">
+      <label><input type="checkbox" id="opt-sound" checked /> Sound</label>
+      <label><input type="checkbox" id="opt-motion" /> Reduce motion</label>
+      <label><input type="checkbox" id="opt-badges" checked /> Show terminal icons</label>
+      <button class="link" id="replay-tutorial">Replay the tutorial</button>
+    </div>
+
+    <div class="modal" id="result" hidden role="dialog" aria-modal="true" aria-labelledby="result-title"></div>
+    <div class="modal" id="archive" hidden role="dialog" aria-modal="true" aria-label="World Archive"></div>
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+    <div class="fatal" id="fatal" hidden>
+      <div class="mark">FRACTURE</div>
+      <p id="fatal-msg">Your browser could not start 3D graphics (WebGL). Try another browser or enable hardware acceleration.</p>
+    </div>
+    <script type="module" src="./game/main.ts"></script>
   </body>
 </html>

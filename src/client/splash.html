@@ -1,30 +1,24 @@
 <!doctype html>
 <html lang="en">
   <head>
-    <link rel="stylesheet" type="text/css" href="splash.css" />
     <meta charset="UTF-8" />
-    <meta
-      name="viewport"
-      content="initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, width=device-width, height=device-height, user-scalable=0"
-    />
-    <title>devvit</title>
+    <link rel="icon" href="data:," />
+    <meta name="viewport" content="initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, width=device-width, height=device-height, user-scalable=0" />
+    <title>FRACTURE</title>
+    <link rel="stylesheet" href="./styles/splash.css" />
   </head>
-  <body class="app">
-    <img class="snoo" src="/snoo.png" alt="Snoo" />
-    <div class="content">
-      <h1 class="title" id="title"></h1>
-      <p class="description">Edit <span class="code">src/client/splash.ts</span> to get started.</p>
-    </div>
-    <div>
-      <button class="start-button" id="start-button">Start</button>
-    </div>
-    <footer class="footer">
-      <div class="docs-link" tabindex="0" id="docs-link">Docs</div>
-      <span class="divider">|</span>
-      <div class="docs-link" tabindex="0" id="playtest-link">r/Devvit</div>
-      <span class="divider">|</span>
-      <div class="docs-link" tabindex="0" id="discord-link">Discord</div>
-    </footer>
-    <script type="module" src="splash.ts" defer></script>
+  <body>
+    <main class="splash">
+      <img class="hero" src="/hero.webp" alt="Floating island fragments: forest, waterfall and village" />
+      <div class="copy">
+        <div class="eyebrow" id="eyebrow">Daily world</div>
+        <h1>FRACTURE</h1>
+        <p class="tag">A broken world. Infinite possibilities. One daily challenge.</p>
+        <p class="today" id="today">Rebuild today’s world by reconnecting its islands.</p>
+        <button class="play" id="play">Restore the world</button>
+        <p class="meta" id="meta"></p>
+      </div>
+    </main>
+    <script type="module" src="./splash.ts"></script>
   </body>
 </html>

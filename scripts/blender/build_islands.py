@@ -1,6 +1,6 @@
 """FRACTURE island generator (Blender 4.5, background mode).
 
-blender -b --factory-startup -P scripts/blender/build_islands.py -- [--only forest,village] [--no-render]
+blender -b --factory-startup -P scripts/blender/build_islands.py -- [--only forest,village] [--no-render] [--hero]
 
 Conventions (shared with Three.js, see docs/ASSET_MANIFEST.md):
   * Blender Z-up, 1 unit = 1 m. Island footprint 10 x 10, foundation 2 thick, flat underside.
@@ -694,11 +694,16 @@ def island_volcano(coll, m, rng, G):
         cyl(coll, f'crater{k}', r * 0.38, 0.3, (x, y, TOP + h - 0.05), m['basalt_light'], 14, r2=r * 0.44)
         lava.append(cyl(coll, f'lava_crater{k}', r * 0.3, 0.08, (x, y, TOP + h + 0.04), m['lava'], 14))
         # Lava streams down the flanks.
+        # The cone is a frustum from radius r (base) to 0.36r (rim); each stream lies on its
+        # surface: local +Y points inward/up along the slope, centred at mid-height.
+        run = r * 0.64
+        slope = math.atan2(h, run)
+        L = math.hypot(run, h) * 0.86
         for s in range(3):
             a = rng.uniform(0, 2 * math.pi)
-            L = math.hypot(r, h) * 0.9
-            lava.append(box(coll, f'flow{k}{s}', (0.22, L, 0.06), (x + math.cos(a) * r * 0.5, y + math.sin(a) * r * 0.5, TOP + h * 0.5),
-                            m['lava'], rot=(math.atan2(h, r) * (-1), 0, a + math.pi / 2)))
+            rho = r * 0.68 + 0.05
+            lava.append(box(coll, f'flow{k}{s}', (0.26, L, 0.08), (x + math.cos(a) * rho, y + math.sin(a) * rho, TOP + h * 0.5),
+                            m['lava'], rot=(slope, 0, a + math.pi / 2)))
     # Branching channels to both thermal terminals (E and W).
     lava += path_strip(coll, 'lavaW', [(-1.2, 1.2), (-2.8, -0.4), (-5.0, 0.0)], 0.35, TOP + 0.02, m['lava'], 0.05)
     lava += path_strip(coll, 'lavaE', [(2.3, -1.2), (3.6, -0.2), (5.0, 0.0)], 0.35, TOP + 0.02, m['lava'], 0.05)
@@ -876,12 +881,68 @@ def render_preview(kind):
     bpy.ops.render.render(write_still=True)
 
 
+def render_hero():
+    """Splash art: three exported islands floating at staggered heights, transparent WEBP."""
+    reset_scene()
+    sc = bpy.context.scene
+    for eng in ('BLENDER_EEVEE_NEXT', 'BLENDER_EEVEE'):
+        try:
+            sc.render.engine = eng
+            break
+        except TypeError:
+            continue
+    # Spread along the camera's screen-right axis (world (cos40°, sin40°)), staggered in height.
+    ax, ay = math.cos(math.radians(40)), math.sin(math.radians(40))
+    layout = [('waterfall', (-14 * ax, -14 * ay, 1.0), 0.0), ('forest', (0.0, 0.0, -1.8), 0.0), ('village', (14 * ax, 14 * ay, 0.4), 0.0)]
+    for kind, loc, yaw in layout:
+        before = set(bpy.data.objects)
+        bpy.ops.import_scene.gltf(filepath=os.path.join(OUT_MODELS, f'{kind}.glb'))
+        roots = [o for o in bpy.data.objects if o not in before and o.parent is None]
+        for r in roots:
+            r.location = loc
+            r.rotation_euler = (0, 0, yaw)
+    sc.render.resolution_x = 1600
+    sc.render.resolution_y = 640
+    sc.render.film_transparent = True
+    world = bpy.data.worlds.new('w')
+    world.use_nodes = True
+    world.node_tree.nodes['Background'].inputs['Color'].default_value = (*hexc('#1A2B4C'), 1)
+    world.node_tree.nodes['Background'].inputs['Strength'].default_value = 0.9
+    sc.world = world
+    cam = bpy.data.objects.new('cam', bpy.data.cameras.new('cam'))
+    cam.data.type = 'ORTHO'
+    cam.data.ortho_scale = 44
+    sc.collection.objects.link(cam)
+    cam.location = (22, -26, 22.5)
+    cam.rotation_euler = (math.radians(60), 0, math.radians(40))
+    sc.camera = cam
+    sun = bpy.data.objects.new('sun', bpy.data.lights.new('sun', 'SUN'))
+    sun.data.energy = 4.5
+    sun.data.color = (1.0, 0.88, 0.74)
+    sun.rotation_euler = (math.radians(45), math.radians(15), math.radians(30))
+    sc.collection.objects.link(sun)
+    fill = bpy.data.objects.new('fill', bpy.data.lights.new('fill', 'SUN'))
+    fill.data.energy = 1.0
+    fill.data.color = (0.55, 0.65, 1.0)
+    fill.rotation_euler = (math.radians(60), 0, math.radians(220))
+    sc.collection.objects.link(fill)
+    sc.render.image_settings.file_format = 'WEBP'
+    sc.render.image_settings.color_mode = 'RGBA'
+    sc.render.image_settings.quality = 86
+    sc.render.filepath = os.path.join(ROOT, 'public', 'hero.webp')
+    bpy.ops.render.render(write_still=True)
+    print('[fracture] hero ->', sc.render.filepath)
+
+
 def main():
     argv = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
     only = None
     if '--only' in argv:
         only = argv[argv.index('--only') + 1].split(',')
     do_render = '--no-render' not in argv
+    if '--hero' in argv:
+        render_hero()
+        return
     report = {}
     if os.path.exists(REPORT):
         with open(REPORT) as f:

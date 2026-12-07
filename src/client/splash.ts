@@ -1,30 +1,33 @@
-import { navigateTo, context, requestExpandedMode } from '@devvit/web/client';
+import { requestExpandedMode } from '@devvit/web/client';
+import type { InitResponse } from '../shared/api';
 
-const docsLink = document.getElementById('docs-link') as HTMLDivElement;
-const playtestLink = document.getElementById('playtest-link') as HTMLDivElement;
-const discordLink = document.getElementById('discord-link') as HTMLDivElement;
-const startButton = document.getElementById('start-button') as HTMLButtonElement;
+const $ = (id: string) => document.getElementById(id)!;
 
-startButton.addEventListener('click', (e) => {
-  requestExpandedMode(e, 'game');
+$('play').addEventListener('click', (e) => {
+  try {
+    requestExpandedMode(e, 'game');
+  } catch {
+    window.location.href = './game.html';
+  }
 });
 
-docsLink.addEventListener('click', () => {
-  navigateTo('https://developers.reddit.com/docs');
-});
-
-playtestLink.addEventListener('click', () => {
-  navigateTo('https://www.reddit.com/r/Devvit');
-});
-
-discordLink.addEventListener('click', () => {
-  navigateTo('https://discord.com/invite/R7yu2wh9Qz');
-});
-
-const titleElement = document.getElementById('title') as HTMLHeadingElement;
-
-function init() {
-  titleElement.textContent = `Hey ${context.username ?? 'user'} 👋`;
+async function load() {
+  try {
+    const res = await fetch('/api/init');
+    if (!res.ok) return;
+    const d = (await res.json()) as InitResponse;
+    $('eyebrow').textContent = `World #${d.world} · ${new Date(`${d.day}T00:00:00Z`).toLocaleDateString(undefined, { month: 'short', day: 'numeric', timeZone: 'UTC' })}`;
+    $('today').textContent = `${d.puzzle.title}: ${d.puzzle.story}`;
+    const c = d.community;
+    const bits = [`${c.players} restorer${c.players === 1 ? '' : 's'} today`];
+    if (d.progress.completed) {
+      $('play').textContent = 'View your restored world';
+      bits.unshift(`Restored · ${d.progress.score} pts`);
+    } else if (d.progress.saved.length) $('play').textContent = 'Continue restoring';
+    if (d.progress.streak > 1) bits.push(`${d.progress.streak}-day streak`);
+    $('meta').textContent = bits.join(' · ');
+  } catch {
+    /* the launch screen stays useful without data */
+  }
 }
-
-init();
+void load();

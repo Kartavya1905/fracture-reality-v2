@@ -1,30 +1,30 @@
 import { Hono } from 'hono';
-import type { OnAppInstallRequest, TriggerResponse } from '@devvit/web/shared';
-import { context } from '@devvit/web/server';
-import { createPost } from '../core/post';
+import type { TriggerResponse } from '@devvit/web/shared';
+import type { TaskResponse } from '@devvit/web/server';
+import { ensureDailyPost } from '../core/post';
+import { store } from './api';
 
 export const triggers = new Hono();
+export const scheduler = new Hono();
 
 triggers.post('/on-app-install', async (c) => {
   try {
-    const post = await createPost();
-    const input = await c.req.json<OnAppInstallRequest>();
-
-    return c.json<TriggerResponse>(
-      {
-        status: 'success',
-        message: `Post created in subreddit ${context.subredditName} with id ${post.id} (trigger: ${input.type})`,
-      },
-      200
-    );
+    const { postId, created } = await ensureDailyPost(store);
+    return c.json<TriggerResponse>({ status: 'success', message: `${created ? 'created' : 'found'} ${postId}` }, 200);
   } catch (error) {
-    console.error(`Error creating post: ${error}`);
-    return c.json<TriggerResponse>(
-      {
-        status: 'error',
-        message: 'Failed to create post',
-      },
-      400
-    );
+    console.error(`[fracture] install post failed: ${error}`);
+    return c.json<TriggerResponse>({ status: 'error', message: 'Failed to create post' }, 400);
+  }
+});
+
+/** Cron: a fresh world every day at 00:05 UTC. Idempotent, so retries never double-post. */
+scheduler.post('/daily-post', async (c) => {
+  try {
+    const { postId, created } = await ensureDailyPost(store);
+    console.log(`[fracture] daily post ${created ? 'created' : 'exists'}: ${postId}`);
+    return c.json<TaskResponse>({ status: 'ok' }, 200);
+  } catch (error) {
+    console.error(`[fracture] daily post failed: ${error}`);
+    return c.json<TaskResponse>({ status: 'ok' }, 200);
   }
 });

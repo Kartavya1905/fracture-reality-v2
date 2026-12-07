@@ -8,12 +8,18 @@
     "build": "vite build",
     "deploy": "npm run test:types && npm run lint && devvit upload",
     "dev": "devvit playtest",
-    "launch": "npm run deploy && devvit publish",
-    "lint": "eslint 'src/**/*.{ts,tsx}'",
+    "lint": "eslint src",
     "login": "devvit login",
     "prettier": "prettier --write .",
+    "test": "vitest run",
     "test:types": "tsc --build",
-    "test:unit": "node --experimental-strip-types --no-warnings=ExperimentalWarning --test \"src/**/*.test.ts\""
+    "test:unit": "vitest run",
+    "test:e2e": "node --import tsx scripts/validation/e2e.ts",
+    "puzzles": "node --import tsx scripts/validation/generate-puzzles.ts",
+    "models": "blender -b --factory-startup -P scripts/blender/build_islands.py",
+    "models:hero": "blender -b --factory-startup -P scripts/blender/build_islands.py -- --hero",
+    "models:check": "node --import tsx scripts/validation/validate-models.ts",
+    "serve:local": "npm run build && node --import tsx scripts/dev/local-server.ts"
   },
   "engines": {
     "node": ">=24.0.0"
@@ -32,6 +38,7 @@
     "@types/three": "^0.187.0",
     "eslint": "10.14.0",
     "globals": "17.14.0",
+    "playwright-core": "^1.65.2",
     "prettier": "3.9.10",
     "tsx": "^4.23.15",
     "typescript": "6.0.3",
