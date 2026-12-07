@@ -14,6 +14,7 @@ import { SpatialAudio, type AudioSettings } from '../audio/engine';
 import { chainDelays } from '../audio/profiles';
 import { BOARD_MAX, Board, scrambleBoard, suggestGoals, trayCounts, type BoardKind } from './builder';
 import { Controller } from './controller';
+import { enqueue, mergeProfile, nextLevel, record, retryable, type PendingLevel } from './records';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const store = {
@@ -112,9 +113,19 @@ const escapeHtml = (s: string) => s.replace(/[&<>"']/g, (ch) => ({ '&': '&amp;',
 const stars = (n: number, of = 3) => `<span class="stars" aria-label="${n} of ${of} stars">${'★'.repeat(n)}<i>${'★'.repeat(Math.max(0, of - n))}</i></span>`;
 
 // ---------------------------------------------------------------- local progress (logged out / offline)
+/** Device copy of level results: per Reddit account when logged in, so accounts on one device never mix. */
+const levelsKey = () => (loggedIn() ? `levels@${init.username}` : 'levels');
+const pendingKey = () => `pending@${init.username}`;
+function pending(): PendingLevel[] {
+  try {
+    return JSON.parse(store.get(pendingKey()) ?? '[]') as PendingLevel[];
+  } catch {
+    return [];
+  }
+}
 function localLevels(): Record<string, LevelRecord> {
   try {
-    return JSON.parse(store.get('levels') ?? '{}') as Record<string, LevelRecord>;
+    return JSON.parse(store.get(levelsKey()) ?? '{}') as Record<string, LevelRecord>;
   } catch {
     return {};
   }
@@ -162,10 +173,12 @@ async function boot() {
     console.warn('[fracture] offline mode', e);
   }
   try {
-    profile = loggedIn() ? await api.profile() : localProfile();
+    profile = loggedIn() ? mergeProfile(await api.profile(), localLevels()) : localProfile();
   } catch {
     profile = localProfile();
   }
+  void syncPending();
+  window.addEventListener('online', () => void syncPending());
   try {
     await modelLoad;
   } catch {
@@ -905,10 +918,34 @@ async function refreshProfile() {
     return;
   }
   try {
-    profile = await api.profile();
+    profile = mergeProfile(await api.profile(), localLevels());
   } catch {
-    /* keep the old profile */
+    profile = mergeProfile(profile, localLevels());
   }
+}
+
+let syncing: Promise<void> | null = null;
+/** Replays results the server has not confirmed, oldest first (later levels need the earlier ones). */
+function syncPending(): Promise<void> {
+  if (!loggedIn()) return Promise.resolve();
+  syncing ??= (async () => {
+    let q = pending();
+    const sent = q.length;
+    for (const item of [...q]) {
+      try {
+        const r = await api.level(item.kind, item.id, item.moves);
+        const all = localLevels();
+        record(all, item.id, r.best);
+        store.set(levelsKey(), JSON.stringify(all));
+      } catch (e) {
+        if (!(e instanceof ApiError) || retryable(e)) break;
+      }
+      q = q.filter((x) => x.id !== item.id);
+    }
+    store.set(pendingKey(), JSON.stringify(q));
+    if (sent && !q.length) await refreshProfile();
+  })().finally(() => (syncing = null));
+  return syncing;
 }
 
 /** Campaign, survival and architect results: verified by the server when logged in, kept locally otherwise. */
@@ -916,42 +953,47 @@ async function finishLevel() {
   if (!level || !levelKind) return;
   const l = level;
   const kind = levelKind;
+  const moves = [...ctl.history];
   const value = kind === 'architect' ? ctl.sim.prosperity : undefined;
-  const localStars = kind === 'architect' ? architectStars(value!, l.best ?? value!) : starsFor(l, ctl.sim, ctl.moves);
+  const localStars = kind === 'architect' ? architectStars(value!, l.best ?? value!) : starsFor(l, ctl.sim, moves.length);
+  const fragsBefore = profile.fragments.length;
+  // Kept on the device first, so a failed request can never lose a completed level.
+  const all = localLevels();
+  const improved = record(all, l.id, { stars: localStars, moves: moves.length, ...(value !== undefined ? { value } : {}) });
+  store.set(levelsKey(), JSON.stringify(all));
   let res: LevelResult | null = null;
+  let unsynced = false;
   if (loggedIn()) {
+    await syncPending();
     try {
-      const before = new Set(profile.fragments);
-      void before;
-      res = await api.level(kind, l.id, ctl.history);
-      profile.levels[l.id] = res.best;
+      res = await api.level(kind, l.id, moves);
+      const mine = localLevels();
+      record(mine, l.id, res.best);
+      store.set(levelsKey(), JSON.stringify(mine));
       await refreshProfile();
     } catch (e) {
-      toast(e instanceof ApiError ? e.message : 'Could not save this result.');
+      if (e instanceof ApiError && !retryable(e) && !pending().length) toast(e.message);
+      else {
+        store.set(pendingKey(), JSON.stringify(enqueue(pending(), { kind, id: l.id, moves, stars: localStars })));
+        unsynced = true;
+      }
+      profile = mergeProfile(profile, localLevels());
     }
-  } else {
-    const all = localLevels();
-    const prev = all[l.id];
-    const rec: LevelRecord = { stars: localStars, moves: ctl.moves, ...(value !== undefined ? { value } : {}) };
-    const better = !prev || rec.stars > prev.stars || (kind === 'architect' ? (value ?? 0) > (prev.value ?? 0) : rec.moves < prev.moves);
-    if (better) all[l.id] = prev ? { stars: Math.max(prev.stars, rec.stars), moves: Math.min(prev.moves, rec.moves), ...(value !== undefined ? { value: Math.max(value, prev.value ?? 0) } : {}) } : rec;
-    store.set('levels', JSON.stringify(all));
-    const fragsBefore = profile.fragments.length;
-    profile = localProfile();
-    res = { kind, id: l.id, stars: localStars, best: all[l.id]!, improved: better, ...(value !== undefined ? { value } : {}), newFragments: profile.fragments.slice(fragsBefore) };
-  }
-  window.setTimeout(() => showLevelResult(l, kind, res, localStars, value), kind === 'architect' ? 200 : 1300);
+  } else profile = localProfile();
+  res ??= { kind, id: l.id, stars: localStars, best: localLevels()[l.id]!, improved, ...(value !== undefined ? { value } : {}), newFragments: profile.fragments.slice(fragsBefore) };
+  window.setTimeout(() => showLevelResult(l, kind, res, localStars, value, unsynced), kind === 'architect' ? 200 : 1300);
 }
 
-function showLevelResult(l: Level, kind: LevelKind, r: LevelResult | null, localStars: number, value?: number) {
+function showLevelResult(l: Level, kind: LevelKind, r: LevelResult | null, localStars: number, value?: number, unsynced = false) {
   const m = $('result');
   const s = r?.stars ?? localStars;
   audio.achievement(s);
   const firstFrag = r?.newFragments?.[0];
   if (firstFrag) audio.fragment(firstFrag as IslandType);
-  const idx = CAMPAIGN.indexOf(l);
-  const next = kind === 'campaign' ? CAMPAIGN[idx + 1] : undefined;
-  const nextOpen = next && levelUnlocked(next.id, new Set(Object.keys(profile.levels)));
+  // Finishing this level is what opens the next one, whatever the server round trip did.
+  const { next, open: nextOpen } = kind === 'campaign' ? nextLevel(CAMPAIGN, l, profile.levels) : { next: undefined, open: false };
+  const gate = next && !nextOpen ? `<p class="small">Restore 7 of the 10 levels in Chapter ${l.chapter} to open Chapter ${next.chapter}.</p>` : '';
+  const sync = unsynced ? '<p class="small sync-note">Saved on this device. It syncs to your Reddit account automatically when the connection is back.</p>' : '';
   const head =
     kind === 'architect'
       ? `<div class="score"><b>${value}</b><span class="badge">prosperity · best known ${l.best}${l.bestExact ? '' : '+'}</span></div>${r?.rank ? `<p class="small">You rank #${r.rank} on this blueprint.</p>` : ''}`
@@ -963,7 +1005,7 @@ function showLevelResult(l: Level, kind: LevelKind, r: LevelResult | null, local
     <div class="big-stars">${stars(s)}</div>
     ${head}
     <p class="small">${kind === 'architect' ? '3★ matches the best layout the solver found; 2★ is 80%, 1★ is 50%.' : '1★ restored · 2★ within par · 3★ within par with every bonus.'}${r?.improved === false ? ' Your earlier best is kept.' : ''}</p>
-    ${frags}
+    ${frags}${gate}${sync}
     <div class="btn-row">
       ${next ? `<button class="btn primary" id="r-next" ${nextOpen ? '' : 'disabled'}>Next level</button>` : ''}
       <button class="btn" id="r-retry">Retry</button>

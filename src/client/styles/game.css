@@ -567,6 +567,14 @@ svg {
 .btn.ghost {
   background: none;
 }
+.btn:disabled {
+  opacity: 0.42;
+  filter: grayscale(0.7);
+  cursor: not-allowed;
+}
+.sync-note {
+  color: var(--sand);
+}
 .note {
   width: 100%;
   min-height: 64px;

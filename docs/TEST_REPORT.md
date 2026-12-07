@@ -1,15 +1,15 @@
 # Test report
 
-Last full run: 2026-12-07 (UTC), Windows 11, Node 24, after adding the spatial audio system (and, before it, two-way turning, tap-only selection, the Move button and drag-and-drop).
+Last full run: 2026-12-07 (UTC), Windows 11, Node 24, after making level saves survive server failures (and, before it, the spatial audio system,, before it, two-way turning, tap-only selection, the Move button and drag-and-drop).
 
 | Suite | Command | Result |
 | --- | --- | --- |
 | Types | `npm run test:types` | clean |
 | Lint | `npm run lint` | clean |
-| Unit + integration | `npm test` | **86 / 86 pass** (engine 27, capacity 12, content 9, modes 8, server 13, audio 17) |
+| Unit + integration | `npm test` | **92 / 92 pass** (engine 27, capacity 12, content 9, modes 8, server 13, audio 17, records 6) |
 | Content generation | `npm run content` | 60 campaign + 60 daily + 10 architect + 8 survival + tutorial, each replay-verified as it is written |
 | Model contract | `npm run models:check` | **9 / 9 GLBs pass** (2,393 KB) |
-| End-to-end | `npm run build && npm run test:e2e` | **88 / 88 checks pass** (including 39 audio checks) |
+| End-to-end | `npm run build && npm run test:e2e` | **96 / 96 checks pass** (including 39 audio checks and 8 save-failure checks) |
 | Audio assets | `node --import tsx scripts/validation/audio-report.ts` | 27 loops + 3 extras, peak ≤ 0.95, seamless; 0 bytes bundled (`docs/AUDIO_MANIFEST.md`) |
 | Bundle | `vite build` | game.js 937 KB raw / 220 KB gzip (audio engine +14 KB gzip) (includes all level data); server 254 KB gzip |
 
@@ -23,6 +23,7 @@ Last full run: 2026-12-07 (UTC), Windows 11, Node 24, after adding the spatial a
 **End-to-end** additions (`scripts/validation/e2e.ts`, headless Edge, real taps):
 - returning players land on the home screen with the daily first; it shows Continue for a world in progress, and the home screen fits a 390×844 phone;
 - campaign: 6 chapters, only level 1 open, solve, server stars, Next level, fragment granted after 2 levels;
+- saves: with `/api/level` answering 503, a finished level is kept on the device, the result card says so, Next level is enabled and opens the next level, and the campaign menu keeps the progress. After a reload the queued result reaches the server;
 - survival: Wait control and a solve through crumbling ground;
 - architect: optimum solution, Finish, 3 stars, leaderboard;
 - My World: place fragments, debounced save, persists across a reload;

@@ -515,6 +515,44 @@ async function audioScenario(browser: Browser, daily: GeneratedPuzzle) {
   await bare.context().close();
 }
 
+/** A level finished while the server refuses saves is kept, opens the next level, and syncs later. */
+async function failedSave(browser: Browser) {
+  console.log('saves · server down at level end, then sync');
+  const page = await newPage(browser, 'e2e_saves', { skipTutorial: true });
+  let refused = 0;
+  await page.route('**/api/level', (r) => {
+    refused++;
+    return r.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ status: 'error', message: 'Server busy' }) });
+  });
+  await bootHome(page);
+  await page.click('#h-campaign');
+  await page.click('button[data-level="c1-1"]');
+  await page.waitForTimeout(500);
+  for (const m of CAMPAIGN[0]!.solution) await play(page, m, false);
+  await page.waitForSelector('#result:not([hidden]) .big-stars', { timeout: 15000 });
+  check('save was attempted and refused', refused >= 1, `${refused} refused`);
+  check('result says it is kept on the device', await page.isVisible('#result .sync-note'));
+  check('Next level is enabled after a refused save', await page.isEnabled('#r-next'));
+  await page.click('#r-next');
+  await page.waitForTimeout(500);
+  check('Next level opens c1-2', (await snap(page)).puzzle === 'c1-2');
+  await page.click('#home-btn');
+  await page.click('#h-campaign');
+  await page.waitForSelector('#menu .levels');
+  check('campaign menu keeps the finished level', await page.isEnabled('button[data-level="c1-2"]'));
+  const server = () => page.evaluate(async () => (await (await fetch('/api/profile')).json()) as { levels: Record<string, unknown> });
+  check('server does not have it yet', !(await server()).levels['c1-1']);
+
+  await page.unroute('**/api/level');
+  await bootHome(page); // a reload replays the queue
+  await page.waitForFunction(() => localStorage.getItem('fracture:pending@e2e_saves') === '[]', null, { timeout: 15000 });
+  check('queued result reaches the server after reload', !!(await server()).levels['c1-1']);
+  await page.click('#h-campaign');
+  await page.waitForSelector('#menu .levels');
+  check('progress still shown after sync', await page.isEnabled('button[data-level="c1-2"]'));
+  await page.context().close();
+}
+
 async function modes(browser: Browser) {
   console.log('modes · campaign, survival, architect, my world');
   const page = await newPage(browser, 'e2e_modes', { skipTutorial: true });
@@ -635,6 +673,7 @@ try {
   await resume(browser, daily);
   await mobile(browser, daily);
   await modes(browser);
+  await failedSave(browser);
   await community(browser);
   await audioScenario(browser, daily);
 } catch (e) {
@@ -643,7 +682,8 @@ try {
   await browser?.close();
   server.kill();
 }
-const noise = pageErrors.filter((e) => !/GPU stall|WebGL-|swiftshader/i.test(e));
+// The refused saves in failedSave() are deliberate 503s.
+const noise = pageErrors.filter((e) => !/GPU stall|WebGL-|swiftshader/i.test(e) && !/^e2e_saves: console Failed to load resource.*503/.test(e));
 check('no page errors', noise.length === 0, noise.slice(0, 3).join(' | '));
 const failed = results.filter((r) => !r.ok);
 console.log(`\n${results.length - failed.length}/${results.length} checks passed · screenshots in tests/screenshots`);

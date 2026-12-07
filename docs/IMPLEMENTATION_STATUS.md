@@ -13,6 +13,7 @@ Updated 2026-12-07 UTC. "Verified" means exercised by a test or a recorded run (
 | My World | ✅ persistent board in Redis. Fragments unlock from campaign and daily progress, plus 6 cosmetic styles; the server validates layouts (server + e2e reload) |
 | Sandbox | ✅ every island type, any condition, local only. Built on the same board code as My World and the editor; no dedicated e2e scenario |
 | Community | ✅ editor → goals → scramble → BFS → shared validator → publish (5/day) → library → play → discoveries → explore solutions → user-triggered invite comment. Covered by server tests and e2e; the comment is stubbed in the local harness |
+| Level saves | ✅ every campaign/survival/architect result is written to the device first (per Reddit account), then confirmed by the server. A refused or failed save is queued and replayed in order on the next load, before the next save, and when the connection returns; the result card says so. Next level opens from the result just earned, and a locked Next is greyed out with the reason (`src/client/game/records.ts`, unit + e2e) |
 | Start screen | ✅ desktop and phone layouts checked with screenshots |
 | 3D | ✅ instanced rock-shard backdrop (one draw call), flow-weighted conduits, raised terraces in My World and the editor, colour styles, falling islands. Existing adaptive quality kept. No new Blender models |
 
