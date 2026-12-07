@@ -1011,3 +1011,126 @@ body.moving #scene {
 .volumes.off { opacity: 0.45; }
 .volumes label { display: grid; grid-template-columns: 1fr; gap: 2px; font-size: 12px; }
 .volumes input[type='range'] { width: 100%; height: 24px; accent-color: #f4d27a; margin: 0; }
+
+/* ── Parallel realities ───────────────────────────────────────────────── */
+body.reality-sky {
+  background: radial-gradient(120% 90% at 50% 30%, color-mix(in srgb, var(--sky, #18294a) 70%, #ffffff 8%) 0%, var(--sky, var(--night)) 55%, #05080f 100%);
+  transition: background 0.6s ease;
+}
+.realm {
+  position: fixed;
+  right: 10px;
+  top: 140px;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+  max-width: 46vw;
+}
+.realm[hidden] {
+  display: none;
+}
+.realm-chips,
+.realm-powers {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 5px;
+  padding: 6px;
+  border-radius: var(--r);
+  background: var(--panel);
+  border: 1px solid var(--line);
+}
+.realm-powers[hidden] {
+  display: none;
+}
+.realm .chip,
+.realm .power {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 5px 10px;
+  border-radius: 10px;
+  border: 1px solid rgba(244, 235, 221, 0.16);
+  background: rgba(244, 235, 221, 0.05);
+  color: var(--ink);
+  font: 600 12.5px var(--sans);
+  text-align: left;
+  cursor: pointer;
+}
+.realm .chip i {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--law, var(--sand));
+  box-shadow: 0 0 8px var(--law, var(--sand));
+}
+.realm .chip.on {
+  border-color: var(--law, var(--sand));
+  background: color-mix(in srgb, var(--law, var(--sand)) 22%, transparent);
+}
+.realm .chip .pend {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--amber);
+}
+.realm .chip.vision {
+  font-weight: 500;
+  color: var(--ink-dim);
+}
+.realm .power {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  border-color: rgba(185, 139, 255, 0.45);
+}
+.realm .power span {
+  font-weight: 400;
+  font-size: 11px;
+  color: var(--ink-dim);
+}
+.realm .power.on {
+  background: rgba(185, 139, 255, 0.3);
+  border-color: var(--amethyst);
+}
+.realm .power:disabled,
+.realm .chip:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.home-grid .realities-cta {
+  grid-column: 1 / -1;
+  border-color: rgba(185, 139, 255, 0.55);
+  background: linear-gradient(100deg, rgba(185, 139, 255, 0.2), rgba(63, 208, 240, 0.14));
+}
+.list.discoveries li b {
+  color: var(--amethyst);
+}
+@media (max-width: 560px) {
+  .realm {
+    top: auto;
+    bottom: calc(76px + var(--safe-b));
+    right: 6px;
+    left: 6px;
+    max-width: none;
+    flex-direction: row;
+    align-items: flex-end;
+    justify-content: space-between;
+  }
+  .realm-chips,
+  .realm-powers {
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+  body.multi .coach,
+  body.multi .info {
+    bottom: calc(132px + var(--safe-b));
+  }
+}

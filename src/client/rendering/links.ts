@@ -62,7 +62,7 @@ export class LinkLayer {
           uColor: { value: new THREE.Color(RES_HEX[l.res === 'crystal' ? 'crystal' : l.res]) },
           uTime: { value: 0 },
           uOpacity: { value: 0 },
-          uSpeed: { value: l.kind === 'bridge' ? 3.2 : 1.8 },
+          uSpeed: { value: l.kind === 'bridge' || l.kind === 'quantum' ? 3.2 : l.kind === 'rift' ? 2.4 : 1.8 },
         },
       });
       const mesh = new THREE.Mesh(this.geometry(l, e), mat);
@@ -87,8 +87,9 @@ export class LinkLayer {
     const mid = a.clone().lerp(b, 0.5);
     let curve: THREE.Curve<THREE.Vector3>;
     let radius = 0.22;
-    if (l.kind === 'bridge') {
-      mid.y += a.distanceTo(b) * 0.28;
+    if (l.kind === 'bridge' || l.kind === 'quantum' || l.kind === 'rift') {
+      // Rifts and quantum links leap between realities: a tall arc through the portal.
+      mid.y += a.distanceTo(b) * (l.kind === 'bridge' ? 0.28 : 0.22) + (l.kind === 'bridge' ? 0 : 4);
       curve = new THREE.QuadraticBezierCurve3(a, mid, b);
       radius = 0.32;
     } else if (l.kind === 'cascade') {

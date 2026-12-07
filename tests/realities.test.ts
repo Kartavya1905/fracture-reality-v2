@@ -81,6 +81,18 @@ describe('rifts and reality laws', () => {
     expect(simulate(p, flipped).links.find((l) => l.fromSide === 'D')?.to).toBe('down');
   });
 
+  it('water poured upward that brings an island to life is the Skyfall Spring secret', () => {
+    const p = world(['inverse', 'prime'], [S(0, 0, 0, 0, 0), S(1, 0, 0, 0, 1)], [
+      ['w', 'waterfall', 0, 0],
+      ['up', 'desert', 1, 0],
+    ]);
+    const sim = simulate(p, initialState(p));
+    expect(sim.islands.up!.active).toBe(true);
+    expect(sim.secrets).toContain('skyfall-spring');
+    const flipped = applyMove({ ...p, powers: { gravity: 1 } }, initialState(p), { t: 'gravity', r: 0 });
+    expect(simulate(p, flipped).secrets).not.toContain('skyfall-spring');
+  });
+
   it('infernal heat scorches; Thermal Inversion cools it to 1 heat and opens the Obsidian Garden', () => {
     const p = world(['infernal', 'prime'], [S(0, 0, 0), S(1, 1, 0), S(9, 5, 5, 1)], [
       ['v', 'volcano', 0, 0],

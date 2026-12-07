@@ -20,6 +20,7 @@ import {
   communitySolutions,
   completeCommunity,
   completeLevel,
+  dailySecrets,
   getCommunity,
   getProfile,
   listCommunity,
@@ -119,7 +120,10 @@ api.post('/complete', async (c) => {
     const user = await requireUser();
     await rateLimit(store, user.id);
     const b = await body(c);
-    return c.json(await completePuzzle(store, await resolveDay(), user.id, user.name, b.moves));
+    const day = await resolveDay();
+    const res = await completePuzzle(store, day, user.id, user.name, b.moves);
+    const discoveries = await dailySecrets(store, user.id, user.name, day, b.moves);
+    return c.json(discoveries.length ? { ...res, discoveries } : res);
   } catch (e) {
     return fail(c, e);
   }
@@ -176,7 +180,7 @@ api.post('/level', async (c) => {
     await rateLimit(store, user.id);
     const b = await body(c);
     const kind = b.kind as LevelKind;
-    if (!['campaign', 'architect', 'survival'].includes(kind) || typeof b.id !== 'string') throw new GameError('bad-request', 'Unknown level.');
+    if (!['campaign', 'architect', 'survival', 'realities'].includes(kind) || typeof b.id !== 'string') throw new GameError('bad-request', 'Unknown level.');
     return c.json(await completeLevel(store, user.id, user.name, kind, b.id, b.moves));
   } catch (e) {
     return fail(c, e);

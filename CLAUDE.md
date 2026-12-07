@@ -23,8 +23,14 @@ Windows tool PATH quirk: call node as `"C:\Program Files\nodejs\node.exe" --impo
 - `src/shared/progression.ts` (stars, gating, fragments, styles) and `src/shared/community.ts` (validator used by client and server). `src/server/core/modes.ts`: campaign/architect/survival completion, personal world, community library.
 - `src/client/game/builder.ts`: boards for My World, Sandbox and the editor.
 - `src/client/audio`: procedural sound library (`synth.ts`), pure audio rules (`profiles.ts`), spatial engine (`engine.ts`). Audio only reads simulation state. See docs/AUDIO.md.
-- `src/server/core/game.ts`: all game logic over a `Store` interface (Redis in Devvit, `MemoryStore` in tests and the local harness). Idempotency uses `hSetNX`. Keys are prefixed `f:v1`.
+- `src/server/core/game.ts`: all game logic over a `Store` interface (Redis in Devvit, `MemoryStore` in tests and the local harness). Idempotency uses `hSetNX`. Keys are prefixed `f:v2` (V2's own Redis; never V1 data).
 - `src/client/game/main.ts`: modes (tutorial, daily, practice, inspect), HUD, results, archive. `src/client/rendering/world.ts`: scene, input, camera fit, picking.
+
+## Parallel Realities (V2 expansion, see docs/PARALLEL_REALITIES.md)
+- Engine: `Slot.r` = reality, `PuzzleDef.realities/rifts/powers/entangled`, laws in `src/shared/engine/realities.ts`, powers are moves with charges, temporal clock = `timeOf(state, made)`.
+- Content: `node --import tsx scripts/validation/generate-realities.ts` writes `src/shared/puzzles/realities.json` (24 levels `r<c>-<n>` + dailies `rd-<n>`). Parallel: `ONLY=<chapter>` / `DAILY_ONLY=1 DAYS_LIST=..` (with `LEVEL_ONLY`, `SEED_FROM`, `PART`) write `scripts/validation/.realities-*.json`; `MERGE=1` joins them. Every 4th daily world is a reality world.
+- Level kind `realities` (server `modes.ts`), gating `realityUnlocked`, secrets via `recordSecrets` (hSetNX first discoverer).
+- Client: `world.setActiveReality`, `setVision`, portals and twin threads in `world.ts`; switcher, powers, Vision and postcards in `main.ts` (`renderRealm`). Keys: 1/2/0 realities, V vision, G P L T B powers.
 
 ## Conventions
 - Grid: x = east, z = south, north = -z. Rotation counts clockwise quarter turns; three.js `rotation.y = -rot·π/2`.

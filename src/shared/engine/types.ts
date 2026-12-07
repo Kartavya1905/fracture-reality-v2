@@ -63,7 +63,7 @@ export type Power = 'gravity' | 'phase' | 'link' | 'thermal' | 'rewind';
  */
 export type Entanglement = { a: string; b: string; rot: 'same' | 'opposite'; move: 'same' | 'mirror' };
 /** Deterministic secret transformation a world can reach (see discoveries.ts). */
-export type DiscoveryId = 'amethyst-oasis' | 'glacial-aurora' | 'enchanted-forest' | 'obsidian-garden' | 'festival-of-lights' | 'world-harmony';
+export type DiscoveryId = 'amethyst-oasis' | 'glacial-aurora' | 'enchanted-forest' | 'obsidian-garden' | 'skyfall-spring' | 'world-harmony';
 
 export type IslandPlacement = {
   id: string;

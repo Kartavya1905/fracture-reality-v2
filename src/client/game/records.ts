@@ -8,7 +8,7 @@
  */
 import type { LevelKind, LevelRecord, Profile } from '../../shared/api';
 import type { Move } from '../../shared/engine/types';
-import { levelUnlocked, unlockedFragments, unlockedVariants } from '../../shared/progression';
+import { levelUnlocked, realityUnlocked, unlockedFragments, unlockedVariants } from '../../shared/progression';
 
 /** A completed level the server has not confirmed yet. */
 export interface PendingLevel {
@@ -25,7 +25,7 @@ export function better(a: LevelRecord | undefined, b: LevelRecord, kind: LevelKi
   return kind === 'architect' ? (b.value ?? 0) > (a.value ?? 0) : b.moves < a.moves;
 }
 
-const kindOf = (id: string): LevelKind => (id.startsWith('a') ? 'architect' : id.startsWith('s') ? 'survival' : 'campaign');
+const kindOf = (id: string): LevelKind => (id.startsWith('a') ? 'architect' : id.startsWith('s') ? 'survival' : id.startsWith('r') ? 'realities' : 'campaign');
 
 /** Best record per level from two sources. */
 export function mergeLevels(a: Record<string, LevelRecord>, b: Record<string, LevelRecord>): Record<string, LevelRecord> {
@@ -91,7 +91,8 @@ export function retryable(err: { code?: string | undefined; status?: number | un
 export function nextLevel<T extends { id: string }>(list: readonly T[], l: T, levels: Record<string, LevelRecord>): { next?: T; open: boolean } {
   const next = list[list.indexOf(l) + 1];
   if (!next) return { open: false };
-  const done = campaignDone(levels);
+  const reality = next.id.startsWith('r');
+  const done = reality ? new Set(Object.keys(levels).filter((id) => id.startsWith('r') && levels[id]!.stars > 0)) : campaignDone(levels);
   done.add(l.id);
-  return { next, open: levelUnlocked(next.id, done) };
+  return { next, open: (reality ? realityUnlocked : levelUnlocked)(next.id, done) };
 }

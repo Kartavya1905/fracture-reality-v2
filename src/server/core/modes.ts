@@ -14,15 +14,16 @@ import {
   VARIANTS,
   architectStars,
   levelUnlocked,
+  realityUnlocked,
   starsFor,
   unlockedFragments,
   unlockedVariants,
   type Variant,
   type WorldPiece,
 } from '../../shared/progression';
-import { ARCHITECT, CAMPAIGN, SURVIVAL, type Level } from '../../shared/puzzles/daily';
+import { ARCHITECT, CAMPAIGN, REALITIES, SURVIVAL, dailyPuzzle, type Level } from '../../shared/puzzles/daily';
 import { GameError, SCHEMA, type Store } from './game';
-import type { CommunityEntry, CommunityMeta, LevelKind, LevelRecord, LevelResult, Profile } from '../../shared/api';
+import type { CommunityEntry, CommunityMeta, Discovery, LevelKind, LevelRecord, LevelResult, Profile } from '../../shared/api';
 export type { LevelKind } from '../../shared/api';
 
 const k = {
@@ -38,12 +39,16 @@ const k = {
   cpDisc: (id: string) => `${SCHEMA}:cp:${id}:disc`,
   cpQuota: (u: string, day: string) => `${SCHEMA}:cpq:${u}:${day}`,
   cpSeq: () => `${SCHEMA}:cp:seq`,
+  /** Secrets a player has found (field = discovery id). */
+  secrets: (u: string) => `${SCHEMA}:sec:${u}`,
+  /** First discoverer of each secret in the whole community (hSetNX: exactly one winner). */
+  secretFirst: () => `${SCHEMA}:sec:first`,
 };
 export const MODE_KEYS = k;
 export const COMMUNITY_DAILY_QUOTA = 5;
 
-const SETS: Record<LevelKind, readonly Level[]> = { campaign: CAMPAIGN, architect: ARCHITECT, survival: SURVIVAL };
-const prefix: Record<LevelKind, string> = { campaign: 'c', architect: 'a', survival: 's' };
+const SETS: Record<LevelKind, readonly Level[]> = { campaign: CAMPAIGN, architect: ARCHITECT, survival: SURVIVAL, realities: REALITIES };
+const prefix: Record<LevelKind, string> = { campaign: 'c', architect: 'a', survival: 's', realities: 'r' };
 
 async function records(store: Store, userId: string): Promise<Record<string, LevelRecord>> {
   const raw = await store.hGetAll(k.levels(userId));
@@ -62,7 +67,7 @@ async function records(store: Store, userId: string): Promise<Record<string, Lev
 
 export async function getProfile(store: Store, userId: string | null): Promise<Profile> {
   if (!userId) return { levels: {}, campaignStars: 0, fragments: unlockedFragments(0, 0), variants: ['classic'], world: [], daily: { total: 0, streak: 0, bestStreak: 0 } };
-  const [levels, user, worldRaw] = await Promise.all([records(store, userId), store.hGetAll(k.user(userId)), store.get(k.world(userId))]);
+  const [levels, user, worldRaw, secrets] = await Promise.all([records(store, userId), store.hGetAll(k.user(userId)), store.get(k.world(userId)), store.hGetAll(k.secrets(userId))]);
   const done = new Set(Object.keys(levels).filter((id) => id.startsWith('c') && levels[id]!.stars > 0));
   const campaignStars = Object.entries(levels).reduce((a, [id, r]) => a + (id.startsWith('c') ? r.stars : 0), 0);
   const daily = { total: Number(user.total ?? 0) || 0, streak: Number(user.streak ?? 0) || 0, bestStreak: Number(user.bestStreak ?? 0) || 0 };
@@ -79,6 +84,7 @@ export async function getProfile(store: Store, userId: string | null): Promise<P
     variants: unlockedVariants({ dailyTotal: daily.total, bestStreak: daily.bestStreak, campaignDone: done, campaignStars }),
     world,
     daily,
+    secrets: Object.keys(secrets).sort(),
   };
 }
 
@@ -93,6 +99,10 @@ export async function completeLevel(store: Store, userId: string, name: string, 
   if (kind === 'campaign') {
     const done = new Set(Object.keys(before.levels).filter((x) => before.levels[x]!.stars > 0));
     if (!levelUnlocked(id, done)) throw new GameError('forbidden', 'That level is still locked.');
+  }
+  if (kind === 'realities') {
+    const done = new Set(Object.keys(before.levels).filter((x) => before.levels[x]!.stars > 0));
+    if (!realityUnlocked(id, done)) throw new GameError('forbidden', 'That level is still locked.');
   }
   let end;
   try {
@@ -127,9 +137,27 @@ export async function completeLevel(store: Store, userId: string, name: string, 
     const total = await store.zCard(k.archLb(id));
     rank = r === null || r === undefined ? undefined : total - r;
   }
+  const discoveries = await recordSecrets(store, userId, name, sim.secrets ?? []);
   const after = await getProfile(store, userId);
   const newFragments = diff(after.fragments, before.fragments);
-  return { kind, id, stars, best: after.levels[id] ?? rec, improved: better, ...(value !== undefined ? { value } : {}), ...(rank ? { rank } : {}), newFragments };
+  return { kind, id, stars, best: after.levels[id] ?? rec, improved: better, ...(value !== undefined ? { value } : {}), ...(rank ? { rank } : {}), newFragments, ...(discoveries.length ? { discoveries } : {}) };
+}
+
+/**
+ * Secret discoveries come only from the server's own simulation of a verified, solved replay. A player's
+ * first sighting is recorded with hSetNX, and so is the community's first finder: concurrent completions
+ * race on one Redis field and exactly one wins.
+ */
+export async function recordSecrets(store: Store, userId: string, name: string, secrets: readonly string[]): Promise<Discovery[]> {
+  const out: Discovery[] = [];
+  for (const id of secrets) {
+    const mine = (await store.hSetNX(k.secrets(userId), id, String(Date.now()))) === 1;
+    if (!mine) continue;
+    const first = (await store.hSetNX(k.secretFirst(), id, name)) === 1;
+    const finder = first ? name : ((await store.hGet(k.secretFirst(), id)) ?? undefined);
+    out.push({ id, first, ...(finder ? { finder } : {}) });
+  }
+  return out;
 }
 
 function diff(a: string[], b: string[]): string[] {
@@ -266,4 +294,18 @@ export async function communitySolutions(store: Store, id: string, userId: strin
   if (!userId || !(await store.hGet(k.cpDone(id), userId))) throw new GameError('forbidden', 'Solve it first to see how others did.');
   const all = await store.hGetAll(k.cpDisc(id));
   return Object.values(all).map((v) => JSON.parse(v) as { code: string; by: string });
+}
+
+/** Daily worlds can be two-reality puzzles too: secrets come from replaying the verified moves on the server. */
+export async function dailySecrets(store: Store, userId: string, name: string, day: string, rawMoves: unknown): Promise<Discovery[]> {
+  const p = dailyPuzzle(day);
+  if (!p.realities || p.realities.length < 2) return [];
+  const moves = parseMoves(rawMoves);
+  if (!moves) return [];
+  try {
+    const sim = simulate(p, replay(p, initialState(p), moves), moves.length);
+    return sim.solved ? await recordSecrets(store, userId, name, sim.secrets ?? []) : [];
+  } catch {
+    return [];
+  }
 }

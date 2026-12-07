@@ -8,3 +8,4 @@ test-results
 playwright-report
 scripts/validation/.campaign-cache.json
 scripts/validation/.daily-cache.json
+scripts/validation/.realities-*.json

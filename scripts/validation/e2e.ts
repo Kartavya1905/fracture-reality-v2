@@ -15,7 +15,7 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { chromium, type Browser, type BrowserContext, type Page } from 'playwright-core';
-import { ARCHITECT, CAMPAIGN, SURVIVAL, TUTORIAL_PUZZLE, dailyPuzzle } from '../../src/shared/puzzles/daily';
+import { ARCHITECT, CAMPAIGN, REALITIES, SURVIVAL, TUTORIAL_PUZZLE, dailyPuzzle } from '../../src/shared/puzzles/daily';
 import { solve } from '../../src/shared/engine/solver';
 import { initialState } from '../../src/shared/engine/sim';
 import type { GeneratedPuzzle, Move } from '../../src/shared/engine/types';
@@ -616,6 +616,101 @@ async function modes(browser: Browser) {
   await page.context().close();
 }
 
+/** Two-reality moves, played the way a player does: number keys pick the reality, power keys fire powers. */
+async function playReality(page: Page, p: GeneratedPuzzle, m: Move) {
+  const show = async (slot: number | null) => {
+    const r = slot === null ? null : (p.slots.find((s) => s.id === slot)!.r ?? 0);
+    await page.keyboard.press(r === null ? '0' : String(r + 1));
+    await page.waitForTimeout(750); // camera glide
+  };
+  const before = (await snap(page)).moves;
+  if (m.t === 'gravity' || m.t === 'thermal') {
+    await show(p.slots.find((s) => (s.r ?? 0) === m.r)!.id);
+    await page.keyboard.press(m.t === 'gravity' ? 'g' : 't');
+  } else if (m.t === 'rewind') await page.keyboard.press('b');
+  else if (m.t === 'link') {
+    await show(m.a);
+    if ((await snap(page)).selected !== m.a) await tapSlot(page, m.a, false);
+    await page.keyboard.press('l');
+    await page.waitForTimeout(750);
+    await tapSlot(page, m.b, false);
+  } else if (m.t === 'phase') {
+    await show(m.a);
+    if ((await snap(page)).selected !== m.a) await tapSlot(page, m.a, false);
+    await page.keyboard.press('p');
+    await page.waitForTimeout(750);
+    await tapSlot(page, m.b, false);
+  } else {
+    await show(m.t === 'rot' ? m.s : m.t === 'swap' ? m.a : null);
+    return play(page, m, false);
+  }
+  await page.waitForTimeout(350);
+  const after = await snap(page);
+  if (after.moves !== before + 1 && !after.solved) throw new Error(`reality move ${JSON.stringify(m)} did not register`);
+}
+
+async function realities(browser: Browser) {
+  console.log('realities · expansion menu → two-reality levels → powers → discoveries');
+  const page = await newPage(browser, 'e2e_realities', { skipTutorial: true });
+  await bootHome(page);
+  await page.click('#h-realities');
+  await page.waitForSelector('#menu .levels');
+  check('realities menu shows 6 chapters', (await page.locator('#menu .chapter').count()) === 6);
+  check('secret discoveries are listed', (await page.locator('#menu .list li').count()) === 6);
+  await page.screenshot({ path: join(SHOTS, 'desktop-11-realities-menu.png') });
+  for (const [k, l] of REALITIES.slice(0, 5).entries()) {
+    if (k === 0) await page.click(`button[data-level="${l.id}"]`);
+    else {
+      await page.click('#r-next');
+    }
+    await page.waitForTimeout(600);
+    check(`${l.id} starts`, (await snap(page)).puzzle === l.id);
+    if (k === 0) {
+      check('reality switcher is shown', await page.isVisible('#realm-chips'));
+      check('switcher has a chip per reality, Both and Vision', (await page.locator('#realm-chips button').count()) === 4);
+      await page.keyboard.press('2');
+      await page.waitForTimeout(800);
+      check('second reality becomes active', ((await page.getAttribute('#realm-chips button[data-r="1"]', 'aria-pressed')) ?? '') === 'true');
+      await page.screenshot({ path: join(SHOTS, 'desktop-12-reality-two.png') });
+      await page.keyboard.press('v');
+      check('Vision cycles to Resource', ((await page.textContent('#vision-btn')) ?? '').includes('Resource'));
+      await page.keyboard.press('v');
+      await page.keyboard.press('v');
+      await page.keyboard.press('v');
+      await page.keyboard.press('1');
+      await page.waitForTimeout(800);
+    }
+    if (k === 4) {
+      check('power buttons show charges', (await page.locator('#realm-powers button').count()) >= 1);
+      await page.screenshot({ path: join(SHOTS, 'desktop-13-reality-powers.png') });
+    }
+    for (const m of l.solution) await playReality(page, l, m);
+    await page.waitForSelector('#result:not([hidden]) .big-stars', { timeout: 15000 });
+    const st = await page.locator('#result .big-stars .stars').textContent();
+    check(`${l.id} earns 3 stars at par from the server`, (st ?? '').startsWith('★★★'), st ?? '');
+    if (k === 0) await page.screenshot({ path: join(SHOTS, 'desktop-14-reality-result.png') });
+  }
+  check('chapter 2 opened after 3 of 4', (await snap(page)).puzzle === REALITIES[4]!.id);
+  await page.click('#r-home');
+  check('home counts restored reality levels', ((await page.textContent('#h-realities')) ?? '').includes(`5/${REALITIES.length}`));
+  // Every other power, played through the real controls (opened with the QA hook; locked levels are not saved).
+  const phased = REALITIES.find((x) => x.solution.some((m) => m.t === 'phase'))?.id;
+  for (const id of ['r3-1', 'r4-1', 'r5-1', 'r6-1', ...(phased ? [phased] : [])]) {
+    const l = REALITIES.find((x) => x.id === id);
+    if (!l) continue;
+    await page.evaluate((x) => (window as unknown as { __fracture: { openReality(id: string): void } }).__fracture.openReality(x), id);
+    await page.waitForTimeout(700);
+    const kinds = [...new Set(l.solution.map((m) => m.t))].join('+');
+    for (const m of l.solution) await playReality(page, l, m);
+    await page.waitForTimeout(400);
+    check(`${id} solved through the controls (${kinds})`, (await snap(page)).solved);
+    if (id === 'r4-1') await page.screenshot({ path: join(SHOTS, 'desktop-15-entangled.png') });
+    await page.click('#r-home').catch(() => undefined);
+    if (!(await page.isVisible('#home'))) await page.click('#home-btn');
+  }
+  await page.context().close();
+}
+
 async function community(browser: Browser) {
   console.log('community · build → validate → publish → another player solves');
   const maker = await newPage(browser, 'e2e_maker', { skipTutorial: true });
@@ -669,21 +764,25 @@ try {
   browser = await chromium.launch({ executablePath: EDGE, headless: true, args: ['--enable-unsafe-swiftshader', '--use-angle=swiftshader'] });
   const daily = dailyPuzzle(DAY);
   console.log(`day ${DAY} · ${daily.id} · par ${daily.par}`);
-  await desktop(browser, daily);
-  await resume(browser, daily);
-  await mobile(browser, daily);
-  await modes(browser);
-  await failedSave(browser);
-  await community(browser);
-  await audioScenario(browser, daily);
+  const only = process.env.E2E_ONLY;
+  if (!only) {
+    await desktop(browser, daily);
+    await resume(browser, daily);
+    await mobile(browser, daily);
+    await modes(browser);
+    await failedSave(browser);
+    await community(browser);
+    await audioScenario(browser, daily);
+  }
+  if (!only || only === 'realities') await realities(browser);
 } catch (e) {
   check('scenario completed', false, (e as Error).message.split('\n')[0]);
 } finally {
   await browser?.close();
   server.kill();
 }
-// The refused saves in failedSave() are deliberate 503s.
-const noise = pageErrors.filter((e) => !/GPU stall|WebGL-|swiftshader/i.test(e) && !/^e2e_saves: console Failed to load resource.*503/.test(e));
+// The refused saves in failedSave() are deliberate 503s; locked reality levels opened with the QA hook are refused (403).
+const noise = pageErrors.filter((e) => !/GPU stall|WebGL-|swiftshader/i.test(e) && !/^e2e_saves: console Failed to load resource.*503/.test(e) && !/^e2e_realities: console Failed to load resource.*403/.test(e));
 check('no page errors', noise.length === 0, noise.slice(0, 3).join(' | '));
 const failed = results.filter((r) => !r.ok);
 console.log(`\n${results.length - failed.length}/${results.length} checks passed · screenshots in tests/screenshots`);

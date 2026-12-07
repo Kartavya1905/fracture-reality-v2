@@ -1,12 +1,12 @@
 import { navigateTo, showShareSheet, showToast } from '@devvit/web/client';
 import type { ArchiveResponse, CommunityEntry, CompleteResponse, InitResponse, LevelKind, LevelRecord, LevelResult, Profile } from '../../shared/api';
 import { ISLANDS, ISLAND_TYPES, SIDE_NAME, SIDE_VEC } from '../../shared/engine/islands';
-import { decodeState } from '../../shared/engine/moves';
+import { decodeState, timeOf } from '../../shared/engine/moves';
 import { BONUS_SLACK, utcDay } from '../../shared/engine/score';
 import { crumbledSlots, lastEvent } from '../../shared/engine/sim';
-import type { Env, GeneratedPuzzle, IslandType, Move, Objective, PortSide, SimResult } from '../../shared/engine/types';
-import { VARIANTS, architectStars, levelUnlocked, starsFor, unlockedFragments, unlockedVariants, type Variant, type WorldPiece } from '../../shared/progression';
-import { ARCHITECT, CAMPAIGN, CHAPTERS, SURVIVAL, TUTORIAL_PUZZLE, dailyPuzzle, worldNumber, type Level } from '../../shared/puzzles/daily';
+import type { DiscoveryId, Env, GeneratedPuzzle, IslandType, Move, Objective, PortSide, Power, SimResult } from '../../shared/engine/types';
+import { VARIANTS, architectStars, levelUnlocked, realityUnlocked, starsFor, unlockedFragments, unlockedVariants, type Variant, type WorldPiece } from '../../shared/progression';
+import { ARCHITECT, CAMPAIGN, CHAPTERS, REALITIES, REALITY_CHAPTERS, SURVIVAL, TUTORIAL_PUZZLE, dailyPuzzle, worldNumber, type Level } from '../../shared/puzzles/daily';
 import { World } from '../rendering/world';
 import { RES_LABEL, iconImg } from '../ui/icons';
 import { ApiError, api } from './api';
@@ -14,7 +14,7 @@ import { SpatialAudio, type AudioSettings } from '../audio/engine';
 import { chainDelays } from '../audio/profiles';
 import { BOARD_MAX, Board, scrambleBoard, suggestGoals, trayCounts, type BoardKind } from './builder';
 import { Controller } from './controller';
-import { LAWS, lawOf, realityOf } from '../../shared/engine/realities';
+import { LAWS, POWERS, chargesLeft, effectiveLaw, isMulti, lawOf, realityOf } from '../../shared/engine/realities';
 import type { MoveError } from '../../shared/engine/moves';
 
 /** Player-facing reasons for rejected reality actions. */
@@ -26,6 +26,23 @@ const WHY: Partial<Record<MoveError, string>> = {
   'not-crystal': 'Only a Crystal Spire can hold a quantum link.',
 };
 const realityName = (r: number) => LAWS[lawOf(ctl.puzzle, r)].name;
+/** Secret discoveries: names and one-line lore (they are computed by the shared simulation). */
+const SECRETS: Record<DiscoveryId, { name: string; text: string }> = {
+  'amethyst-oasis': { name: 'Amethyst Oasis', text: 'A crystal beam carried water into a desert.' },
+  'glacial-aurora': { name: 'Glacial Aurora', text: 'Heat from another reality thawed a glacier through a rift.' },
+  'enchanted-forest': { name: 'Enchanted Forest', text: 'A forest drank from a crystal beam.' },
+  'obsidian-garden': { name: 'Obsidian Garden', text: 'Cooled vents let life grow beside a volcano that would have burned it.' },
+  'skyfall-spring': { name: 'Skyfall Spring', text: 'Water poured upward under reversed gravity brought an island to life.' },
+  'world-harmony': { name: 'World Harmony', text: 'Every island in every reality alive at once.' },
+};
+type Vision = 'normal' | 'resource' | 'hazard' | 'quantum';
+const VISIONS: Vision[] = ['normal', 'resource', 'hazard', 'quantum'];
+const VISION_NAME: Record<Vision, string> = { normal: 'Normal', resource: 'Resource', hazard: 'Hazard', quantum: 'Quantum' };
+/** Reality the camera frames (null: all), the active Vision mode, and whether Quantum Link waits for a target. */
+let activeR: number | null = 0;
+let vision: Vision = 'normal';
+let linkMode = false;
+let seenSecrets = new Set<string>();
 const slotReality = (slot: number) => realityOf(ctl.puzzle.slots.find((x) => x.id === slot) ?? { id: 0, x: 0, z: 0, level: 0 });
 import { enqueue, mergeProfile, nextLevel, record, retryable, type PendingLevel } from './records';
 
@@ -47,7 +64,7 @@ const store = {
   },
 };
 
-type Mode = 'tutorial' | 'daily' | 'practice' | 'inspect' | 'campaign' | 'architect' | 'survival' | 'community' | 'test' | 'build';
+type Mode = 'tutorial' | 'daily' | 'practice' | 'inspect' | 'campaign' | 'architect' | 'survival' | 'realities' | 'community' | 'test' | 'build';
 
 let world: World;
 let ctl: Controller;
@@ -254,6 +271,11 @@ function load(puzzle: GeneratedPuzzle, saved: Move[] = []) {
     (i) => ctl.state.slot[i]!,
     (i) => ctl.state.rot[i]!
   );
+  linkMode = false;
+  vision = 'normal';
+  seenSecrets = new Set(ctl.sim.secrets ?? []);
+  setReality(isMulti(puzzle) ? 0 : null, true);
+  world.setVision('normal', ctl.sim);
   world.applySim(ctl.sim);
   audio.load(puzzle, world);
   audio.applySim(ctl.sim, new Map(), { instant: true });
@@ -306,6 +328,7 @@ function showHome() {
       <span class="go">${p.completed ? 'Replay' : p.saved.length ? 'Continue' : 'Play'}</span>
     </button>
     <div class="home-grid">
+      <button id="h-realities" class="realities-cta"><b>Parallel Realities</b><span>${REALITIES.filter((l) => profile.levels[l.id]).length}/${REALITIES.length} · ${(profile.secrets ?? []).length}/6 secrets</span></button>
       <button id="h-campaign"><b>Campaign</b><span>${campaignDone}/60 · ${profile.campaignStars}★</span></button>
       <button id="h-challenges"><b>Challenges</b><span>Architect · Survival</span></button>
       <button id="h-world"><b>My World</b><span>${profile.world.length} placed · Sandbox</span></button>
@@ -318,6 +341,7 @@ function showHome() {
   h.hidden = false;
   $('h-daily').onclick = () => startDaily();
   $('h-campaign').onclick = () => showCampaign();
+  $('h-realities').onclick = () => showRealities();
   $('h-challenges').onclick = () => showChallenges();
   $('h-world').onclick = () => startBuild('world');
   $('h-community').onclick = () => void showCommunity();
@@ -357,6 +381,34 @@ function showCampaign() {
   }).join('');
   const m = menu(`<div class="eyebrow">Campaign · ${profile.campaignStars}/180★</div><h2>Six chapters, sixty worlds</h2>${html}`);
   m.querySelectorAll<HTMLButtonElement>('button[data-level]').forEach((b) => (b.onclick = () => startLevel('campaign', CAMPAIGN.find((l) => l.id === b.dataset.level)!)));
+}
+
+function showRealities() {
+  const done = new Set(Object.keys(profile.levels).filter((id) => profile.levels[id]!.stars > 0));
+  const html = REALITY_CHAPTERS.map((name, c) => {
+    const lv = REALITIES.filter((l) => l.chapter === c + 1);
+    if (!lv.length) return '';
+    const got = lv.reduce((a, l) => a + (profile.levels[l.id]?.stars ?? 0), 0);
+    const open = realityUnlocked(lv[0]!.id, done);
+    const laws = [...new Set(lv.flatMap((l) => (l.realities ?? []).map((r) => LAWS[r.law].name)))].join(' · ');
+    return `<section class="chapter ${open ? '' : 'locked'}"><h3>${c + 1}. ${name} <small>${got}/${lv.length * 3}★</small></h3>
+      <p class="small">${laws}${open ? '' : ` · Restore 3 levels of chapter ${c} to open.`}</p>
+      <div class="levels">${lv
+        .map((l, i) => {
+          const rec = profile.levels[l.id];
+          const unlocked = realityUnlocked(l.id, done);
+          return `<button data-level="${l.id}" ${unlocked ? '' : 'disabled'} title="${escapeHtml(l.title)}"><b>${i + 1}</b>${rec ? stars(rec.stars) : unlocked ? '<span class="new">new</span>' : '<span class="lock">🔒</span>'}</button>`;
+        })
+        .join('')}</div></section>`;
+  }).join('');
+  const found = new Set(profile.secrets ?? []);
+  const secrets = (Object.keys(SECRETS) as DiscoveryId[])
+    .map((id) => `<li><div><b>${found.has(id) ? SECRETS[id].name : '???'}</b> <span class="who">${found.has(id) ? SECRETS[id].text : 'Not yet discovered'}</span></div><span>${found.has(id) ? '◆' : ''}</span></li>`)
+    .join('');
+  const m = menu(`<div class="eyebrow">Expansion · ${REALITIES.filter((l) => profile.levels[l.id]).length}/${REALITIES.length}</div><h2>Parallel Realities</h2>
+    <p class="small">Two worlds, two sets of physical laws, joined by rifts. Restore both at once.</p>${html}
+    <h3>Secret discoveries</h3><p class="small">Hidden transformations the laws allow. The first player in the community to find each one is remembered.</p><ul class="list">${secrets}</ul>`);
+  m.querySelectorAll<HTMLButtonElement>('button[data-level]').forEach((b) => (b.onclick = () => startLevel('realities', REALITIES.find((l) => l.id === b.dataset.level)!)));
 }
 
 function showChallenges() {
@@ -444,7 +496,10 @@ function startDaily(practice = false) {
   else if (init.day !== init.today) setBanner(`Playing an earlier world (${init.day})`);
   else setBanner(envText(init.puzzle.env));
   if (mode === 'daily' && ctl.moves === 0) {
-    coach(`${init.puzzle.story} <br/><small>Tap an island to select it. Turn it with Left / Right. Drag it to a new spot (or press Move, then tap where it should go).</small>`);
+    const twin = isMulti(init.puzzle)
+      ? `<br/><small><b>Two realities today.</b> ${(init.puzzle.realities ?? []).map((r) => `${LAWS[r.law].name}: ${escapeHtml(LAWS[r.law].rule)}`).join(' ')} Tap the chips to look across; rifts carry resources between them.</small>`
+      : '';
+    coach(`${init.puzzle.story} <br/><small>Tap an island to select it. Turn it with Left / Right. Drag it to a new spot (or press Move, then tap where it should go).</small>${twin}`);
     window.setTimeout(() => ctl.moves === 0 && mode === 'daily' && coach(null), 9000);
   }
 }
@@ -474,7 +529,7 @@ function startLevel(kind: LevelKind, l: Level) {
       ? `<b>Architect.</b> ${escapeHtml(l.story)} Prosperity counts every living island (villages most). Press <b>Finish</b> when you are happy.`
       : kind === 'survival'
         ? `<b>Survival.</b> ${escapeHtml(l.story)}<br/><small>Amber ground is cracked and will fall; red falls after your next move, taking any island on it.</small>`
-        : `${l.teach ? `<b>New:</b> ${escapeHtml(l.teach)}<br/>` : ''}${escapeHtml(l.story)}`;
+        : `${l.teach ? `<b>New:</b> ${escapeHtml(l.teach)}<br/>` : ''}${escapeHtml(l.story)}${kind === 'realities' ? `<br/><small>${(l.realities ?? []).map((r) => `<b>${LAWS[r.law].name}:</b> ${escapeHtml(LAWS[r.law].rule)}`).join('<br/>')}${powerList(l)}</small>` : ''}`;
   coach(intro);
 }
 
@@ -698,14 +753,63 @@ function coach(html: string | null) {
   document.body.classList.toggle('coaching', !!html);
 }
 
+/** A move between two slots: a swap inside one reality, a Phase Shift across realities. */
+function pairMove(a: number, b: number): Move {
+  return slotReality(a) === slotReality(b) ? { t: 'swap', a, b } : { t: 'phase', a, b };
+}
+
+function setReality(r: number | null, instant = false) {
+  activeR = r;
+  world.setActiveReality(r, instant);
+  const law = r === null ? null : LAWS[lawOf(ctl.puzzle, r)];
+  document.body.style.setProperty('--sky', law?.sky ?? '');
+  document.body.classList.toggle('reality-sky', !!law && isMulti(ctl.puzzle));
+  if (!instant && law) audio.reality(lawOf(ctl.puzzle, r!));
+  // Looking across means the intro has been read: clear the card so it never hides the other reality.
+  if (!instant && mode !== 'tutorial' && !hintTarget) coach(null);
+  renderRealm();
+}
+
+function usePower(pw: Power) {
+  if (!interactive()) return;
+  const sel = ctl.selected;
+  if (pw === 'gravity' || pw === 'thermal') {
+    const r = activeR ?? (sel !== null ? slotReality(sel) : null);
+    if (r === null) return toast('Choose a reality first: tap its chip, then use the power.');
+    return tryMove({ t: pw, r });
+  }
+  if (pw === 'rewind') return tryMove({ t: 'rewind' });
+  if (pw === 'link') {
+    const i = sel === null ? undefined : ctl.islandAt(sel);
+    if (i === undefined || ctl.puzzle.islands[i]!.type !== 'crystal') return toast('Select a Crystal Spire first, then press Quantum Link and tap the island it should beam to.');
+    linkMode = !linkMode;
+    if (linkMode) {
+      setReality(null);
+      toast('Tap the island the crystal should beam to, in any reality.');
+    }
+    return renderRealm();
+  }
+  // Phase Shift: pick a destination in the other reality.
+  if (sel === null || !ctl.isMovable(sel)) return toast('Select an island first, then Phase Shift and tap a spot in the other reality.');
+  const n = ctl.puzzle.realities?.length ?? 1;
+  setMoveMode(true);
+  setReality(n === 2 ? 1 - slotReality(sel) : null);
+  toast('Tap a spot in the other reality (an island there swaps places).');
+}
+
 function onTap(slot: number | null) {
   if (!interactive()) return;
   if (mode !== 'tutorial' && !hintTarget && !$('coach').hidden) coach(null);
   const sel = ctl.selected;
+  if (linkMode && sel !== null && slot !== null && slot !== sel) {
+    linkMode = false;
+    tryMove({ t: 'link', a: sel, b: slot });
+    return renderRealm();
+  }
   if (moveMode && sel !== null && slot !== null && slot !== sel) {
     // The one tap that moves: choosing the destination after pressing Move.
     setMoveMode(false);
-    tryMove({ t: 'swap', a: sel, b: slot });
+    tryMove(pairMove(sel, slot));
     return;
   }
   if (moveMode) setMoveMode(false);
@@ -748,7 +852,7 @@ function dragHover(from: number, slot: number | null) {
     world.previewLinks(null);
     return;
   }
-  const m: Move = { t: 'swap', a: from, b: slot };
+  const m: Move = pairMove(from, slot);
   const ok = ctl.canMove(m);
   world.setDropTarget(slot, ok);
   if (!ok) return world.previewLinks(null);
@@ -766,7 +870,7 @@ function drop(from: number, slot: number | null) {
   world.previewLinks(null);
   moveMode = false;
   document.body.classList.remove('moving');
-  const m: Move | null = slot !== null && slot !== from ? { t: 'swap', a: from, b: slot } : null;
+  const m: Move | null = slot !== null && slot !== from ? pairMove(from, slot) : null;
   const ok = !!m && interactive() && ctl.canMove(m);
   world.endCarry(ok ? slot : null);
   audio.drop(ok);
@@ -800,7 +904,7 @@ function tryMove(m: Move) {
     const why = ctl.whyNot(m);
     if (why && WHY[why]) return toast(WHY[why]!);
     if (m.t !== 'rot' && m.t !== 'swap' && m.t !== 'phase') return toast('Not a valid move.');
-    if (mode === 'survival' && crumbledSlots(ctl.puzzle, ctl.moves).has(m.t === 'rot' ? m.s : m.b)) return toast('That ground has crumbled away.');
+    if (ctl.puzzle.events?.length && crumbledSlots(ctl.puzzle, timeOf(ctl.state, ctl.moves)).has(m.t === 'rot' ? m.s : m.b)) return toast('That ground has crumbled away.');
     const fixedSlot = m.t === 'rot' ? m.s : ctl.isMovable(m.a) ? m.b : m.a;
     toast(ctl.islandAt(fixedSlot) !== undefined && !ctl.isMovable(fixedSlot) ? 'That island is anchored in place.' : 'Not a valid move.');
     return;
@@ -836,9 +940,11 @@ let prevActive = new Set<string>();
 
 function markSurvival() {
   if (!ctl.puzzle.events?.length) return world.markSlots(new Set(), new Set());
-  const gone = crumbledSlots(ctl.puzzle, ctl.moves);
-  const warn = new Set(ctl.puzzle.events.filter((e) => e.move === ctl.moves + 1).map((e) => e.slot));
-  const doomed = new Set(ctl.puzzle.events.filter((e) => e.move > ctl.moves + 1).map((e) => e.slot));
+  // Temporal rewinds move the clock back, so collapses follow clock time rather than the move count.
+  const t = timeOf(ctl.state, ctl.moves);
+  const gone = crumbledSlots(ctl.puzzle, t);
+  const warn = new Set(ctl.puzzle.events.filter((e) => e.move === t + 1).map((e) => e.slot));
+  const doomed = new Set(ctl.puzzle.events.filter((e) => e.move > t + 1).map((e) => e.slot));
   world.markSlots(gone, warn, doomed);
 }
 
@@ -856,6 +962,16 @@ function onState(move: Move | null, undo: boolean) {
   else if (move && redoing) audio.redo();
   else if (move?.t === 'rot') audio.rotate(idAt(move.s));
   else if (move?.t === 'swap') audio.snap(idAt(move.b));
+  else if (move && move.t !== 'wait') audio.power(move.t === 'phase' ? 'phase' : move.t);
+  if (!undo) {
+    const now = ctl.sim.secrets ?? [];
+    const fresh = now.find((x) => !seenSecrets.has(x));
+    for (const x of now) seenSecrets.add(x);
+    if (fresh) {
+      audio.discovery();
+      toast(`Secret: ${SECRETS[fresh].name}. ${SECRETS[fresh].text}`);
+    }
+  }
   redoing = false;
   if (!undo && added.length) audio.connected(added);
   const nowActive = new Set(Object.values(ctl.sim.islands).filter((s) => s.active && !s.scorched).map((s) => s.id));
@@ -866,7 +982,8 @@ function onState(move: Move | null, undo: boolean) {
     hintTarget = null;
     coach(null);
   }
-  if (!undo && Object.values(ctl.sim.islands).some((s) => s.lost) && mode === 'survival') toast('An island fell with the ground.');
+  if (!undo && Object.values(ctl.sim.islands).some((s) => s.lost) && (mode === 'survival' || mode === 'realities')) toast('An island fell with the ground.');
+  if (vision !== 'normal') applyVision();
   onSelect();
   renderHud();
   if (mode === 'daily' && !offline) {
@@ -901,7 +1018,11 @@ async function onSolved() {
     window.setTimeout(() => setBanner(`Solved in ${ctl.moves} (par ${ctl.puzzle.par}). Ready to share?`, { label: 'Publish', fn: () => void publishDraft() }), 900);
     return;
   }
-  if (mode === 'campaign' || mode === 'survival') return void finishLevel();
+  if (mode === 'campaign' || mode === 'survival' || mode === 'realities') {
+    // Restoration: the camera pulls back to show every reality alive together (skipped with reduced motion).
+    if (isMulti(ctl.puzzle) && activeR !== null) setReality(null);
+    return void finishLevel();
+  }
   if (mode === 'community') return void finishCommunity();
   if (mode === 'practice') {
     window.setTimeout(() => showResult(lastResult, true), 1400);
@@ -1007,8 +1128,15 @@ function showLevelResult(l: Level, kind: LevelKind, r: LevelResult | null, local
   const firstFrag = r?.newFragments?.[0];
   if (firstFrag) audio.fragment(firstFrag as IslandType);
   // Finishing this level is what opens the next one, whatever the server round trip did.
-  const { next, open: nextOpen } = kind === 'campaign' ? nextLevel(CAMPAIGN, l, profile.levels) : { next: undefined, open: false };
-  const gate = next && !nextOpen ? `<p class="small">Restore 7 of the 10 levels in Chapter ${l.chapter} to open Chapter ${next.chapter}.</p>` : '';
+  const { next, open: nextOpen } = kind === 'campaign' ? nextLevel(CAMPAIGN, l, profile.levels) : kind === 'realities' ? nextLevel(REALITIES, l, profile.levels) : { next: undefined, open: false };
+  const gate = next && !nextOpen ? `<p class="small">${kind === 'realities' ? `Restore 3 of the 4 levels in Chapter ${l.chapter} to open Chapter ${next.chapter}.` : `Restore 7 of the 10 levels in Chapter ${l.chapter} to open Chapter ${next.chapter}.`}</p>` : '';
+  const discs = r?.discoveries ?? [];
+  if (discs.length) audio.discovery();
+  const discHtml = discs.length
+    ? `<ul class="list discoveries">${discs.map((d) => `<li><div><b>◆ ${escapeHtml(SECRETS[d.id as DiscoveryId]?.name ?? d.id)}</b> <span class="who">${d.first ? 'First in the whole community!' : d.finder ? `First found by u/${escapeHtml(d.finder)}` : 'New for you'}</span></div></li>`).join('')}</ul>`
+    : (ctl.sim.secrets ?? []).length && !loggedIn()
+      ? `<p class="small">Secret shown: ${(ctl.sim.secrets ?? []).map((x) => SECRETS[x].name).join(', ')}. Log in to record discoveries.</p>`
+      : '';
   const sync = unsynced ? '<p class="small sync-note">Saved on this device. It syncs to your Reddit account automatically when the connection is back.</p>' : '';
   const head =
     kind === 'architect'
@@ -1016,25 +1144,28 @@ function showLevelResult(l: Level, kind: LevelKind, r: LevelResult | null, local
       : `<div class="score"><b>${ctl.moves}</b><span class="badge">moves · par ${l.par}</span></div>`;
   const frags = r?.newFragments?.length ? `<p class="small">New fragment${r.newFragments.length > 1 ? 's' : ''} for My World: <b>${r.newFragments.map((t) => ISLANDS[t as IslandType]?.name ?? t).join(', ')}</b></p>` : '';
   m.innerHTML = `<div class="card">
-    <div class="eyebrow">${kind === 'campaign' ? `Chapter ${l.chapter} · ${CHAPTERS[(l.chapter ?? 1) - 1]}` : kind === 'architect' ? 'Architect' : 'Survival'}</div>
+    <div class="eyebrow">${kind === 'campaign' ? `Chapter ${l.chapter} · ${CHAPTERS[(l.chapter ?? 1) - 1]}` : kind === 'realities' ? `Parallel Realities · ${REALITY_CHAPTERS[(l.chapter ?? 1) - 1]}` : kind === 'architect' ? 'Architect' : 'Survival'}</div>
     <h2 id="result-title">${escapeHtml(l.title)}</h2>
     <div class="big-stars">${stars(s)}</div>
     ${head}
     <p class="small">${kind === 'architect' ? '3★ matches the best layout the solver found; 2★ is 80%, 1★ is 50%.' : '1★ restored · 2★ within par · 3★ within par with every bonus.'}${r?.improved === false ? ' Your earlier best is kept.' : ''}</p>
-    ${frags}${gate}${sync}
+    ${frags}${discHtml}${gate}${sync}
     <div class="btn-row">
       ${next ? `<button class="btn primary" id="r-next" ${nextOpen ? '' : 'disabled'}>Next level</button>` : ''}
       <button class="btn" id="r-retry">Retry</button>
-      <button class="btn ghost" id="r-levels">${kind === 'campaign' ? 'Levels' : 'Challenges'}</button>
+      <button class="btn ghost" id="r-levels">${kind === 'campaign' || kind === 'realities' ? 'Levels' : 'Challenges'}</button>
       <button class="btn ghost" id="r-home">Home</button>
+      ${postcardSupported() ? '<button class="btn ghost" id="r-postcard">Postcard</button>' : ''}
     </div>
     ${kind === 'architect' ? '<ul class="list" id="r-leaders"></ul>' : ''}
   </div>`;
   m.hidden = false;
   const nb = document.getElementById('r-next');
-  if (nb && next) nb.onclick = () => startLevel('campaign', next);
+  if (nb && next) nb.onclick = () => startLevel(kind === 'realities' ? 'realities' : 'campaign', next);
   $('r-retry').onclick = () => startLevel(kind, l);
-  $('r-levels').onclick = () => (kind === 'campaign' ? showCampaign() : showChallenges());
+  const pc = document.getElementById('r-postcard');
+  if (pc) pc.onclick = () => void sharePostcard(l, s, (r?.discoveries ?? []).map((d) => SECRETS[d.id as DiscoveryId]?.name ?? d.id));
+  $('r-levels').onclick = () => (kind === 'campaign' ? showCampaign() : kind === 'realities' ? showRealities() : showChallenges());
   $('r-home').onclick = () => showHome();
   if (kind === 'architect' && !offline)
     void api
@@ -1132,6 +1263,8 @@ function hudLabel(): string {
       return 'Architect';
     case 'survival':
       return `Survival · turn ${ctl.moves}/${lastEvent(ctl.puzzle)}`;
+    case 'realities':
+      return `Realities ${level?.id.slice(1) ?? ''}${ctl.puzzle.events?.length ? ` · clock ${timeOf(ctl.state, ctl.moves)}/${lastEvent(ctl.puzzle)}` : ''}`;
     case 'community':
       return `Community · u/${entry?.meta.author ?? ''}`;
     case 'test':
@@ -1171,12 +1304,15 @@ function renderHud() {
     const v = ctl.sim.prosperity;
     html = `<li class="met prosper"><span class="dot">◆</span>Prosperity <b>${v}</b> / best ${level.best} ${stars(architectStars(v, level.best ?? v))}</li>` + html;
   }
-  if (mode === 'survival') {
-    const next = p.events?.find((e) => e.move > ctl.moves);
-    html += `<li class="${next ? '' : 'met'}"><span class="dot">${next ? '!' : '✓'}</span>${next ? (next.move === ctl.moves + 1 ? 'Red ground falls after your next move' : `Next crumble after move ${next.move}`) : 'The ground is stable'}</li>`;
+  if (p.events?.length && mode !== 'build') {
+    const t = timeOf(ctl.state, ctl.moves);
+    const next = p.events.find((e) => e.move > t);
+    const unit = mode === 'survival' ? 'move' : 'turn';
+    html += `<li class="${next ? '' : 'met'}"><span class="dot">${next ? '!' : '✓'}</span>${next ? (next.move === t + 1 ? `Red ground falls after your next ${unit}` : `Next collapse at ${unit} ${next.move} (now ${t})`) : 'The ground is stable'}</li>`;
   }
   ul.innerHTML = html;
   renderActions();
+  renderRealm();
 }
 
 function renderActions() {
@@ -1196,7 +1332,7 @@ function renderActions() {
   $('reset-btn').querySelector('span')!.textContent = mode === 'inspect' ? 'Back' : 'Reset';
   $('reset-btn').hidden = build;
   const wait = $('wait-btn') as HTMLButtonElement;
-  wait.hidden = mode !== 'survival';
+  wait.hidden = !ctl.puzzle.events?.length || mode === 'build';
   wait.disabled = !can || !ctl.canMove({ t: 'wait' });
   const fin = $('finish-btn') as HTMLButtonElement;
   fin.hidden = mode !== 'architect';
@@ -1474,6 +1610,15 @@ async function hint() {
   }
   if (!move) return toast('No path found from here. Try Undo or Reset.');
   hintTarget = move;
+  // Show the reality the hint is about, so its island is on screen.
+  if (isMulti(ctl.puzzle)) {
+    const focus = move.t === 'gravity' || move.t === 'thermal' ? move.r : move.t === 'rot' ? slotReality(move.s) : move.t === 'swap' || move.t === 'link' || move.t === 'phase' ? slotReality(move.a) : null;
+    if (focus !== null && focus !== activeR) {
+      activeR = focus;
+      world.setActiveReality(focus);
+      renderRealm();
+    }
+  }
   const name = (slot: number) => {
     const i = ctl.islandAt(slot);
     return i === undefined ? 'that island' : `the ${ISLANDS[ctl.puzzle.islands[i]!.type].name}`;
@@ -1637,7 +1782,14 @@ function wireUi() {
     else if (k === 'z') ctl.undo();
     else if (k === 'y') redo();
     else if (k === 'h') void hint();
-    else if (k === 'w' && mode === 'survival') tryMove({ t: 'wait' });
+    else if (k === 'w' && ctl.puzzle.events?.length) tryMove({ t: 'wait' });
+    else if (isMulti(ctl.puzzle) && /^[0-9]$/.test(k) && Number(k) <= (ctl.puzzle.realities?.length ?? 1)) setReality(k === '0' ? null : Number(k) - 1);
+    else if (isMulti(ctl.puzzle) && k === 'v') cycleVision();
+    else if (k === 'g' && ctl.puzzle.powers?.gravity) usePower('gravity');
+    else if (k === 't' && ctl.puzzle.powers?.thermal) usePower('thermal');
+    else if (k === 'l' && ctl.puzzle.powers?.link) usePower('link');
+    else if (k === 'b' && ctl.puzzle.powers?.rewind) usePower('rewind');
+    else if (k === 'p' && ctl.puzzle.powers?.phase) usePower('phase');
     else if (k === ']' || k === 'n') cycleSelection(1);
     else if (k === '[' || k === 'p') cycleSelection(-1);
     else if (k === 'arrowup') moveSelected(0);
@@ -1656,7 +1808,132 @@ function wireUi() {
     orbit: (deg: number) => world.orbitBy((deg * Math.PI) / 180),
     fixed: () => ctl.puzzle.islands.map((isl, i) => (isl.fixed ? ctl.state.slot[i]! : -1)).filter((x) => x >= 0),
     occupied: () => ctl.puzzle.slots.map((s) => s.id).filter((id) => ctl.islandAt(id) !== undefined),
+    reality: () => ({ active: activeR, vision, state: ctl.state }),
+    // QA only: opens a reality level directly (the server still enforces gating when a result is saved).
+    openReality: (id: string) => {
+      const l = REALITIES.find((x) => x.id === id);
+      if (l) startLevel('realities', l);
+    },
   };
+}
+
+// ---------------------------------------------------------------- parallel realities UI
+function renderRealm() {
+  const el = document.getElementById('realm');
+  if (!el || !ctl) return;
+  const p = ctl.puzzle;
+  const multi = isMulti(p) && $('home').hidden === true;
+  el.hidden = !multi;
+  document.body.classList.toggle('multi', multi);
+  if (!multi) return;
+  const n = p.realities!.length;
+  // A dot marks a reality that still has a dormant island (an unresolved dependency).
+  const pending = (r: number) => p.islands.some((isl, i) => (ctl.state.slot[i] ?? -1) >= 0 && slotReality(ctl.state.slot[i]!) === r && !ISLANDS[isl.type].source && !ctl.sim.islands[isl.id]?.active);
+  const chips = p.realities!.map((_, r) => {
+    const law = effectiveLaw(p, ctl.state, r);
+    return `<button class="chip ${activeR === r ? 'on' : ''}" data-r="${r}" style="--law:${law.color}" title="${escapeHtml(law.rule)} (key ${r + 1})" aria-pressed="${activeR === r}"><i></i>${law.name}${law.flipped ? ' ⇅' : ''}${law.cooled ? ' ❄' : ''}${pending(r) ? '<em class="pend" aria-label="has dormant islands"></em>' : ''}</button>`;
+  });
+  chips.push(`<button class="chip ${activeR === null ? 'on' : ''}" data-r="all" title="Show every reality (key 0)" aria-pressed="${activeR === null}">${n === 2 ? 'Both' : 'All'}</button>`);
+  chips.push(`<button class="chip vision" id="vision-btn" title="Reality Vision (V): Normal, Resource, Hazard, Quantum">Vision: ${VISION_NAME[vision]}</button>`);
+  const can = interactive();
+  const powers = (Object.entries(p.powers ?? {}) as [Power, number][])
+    .filter(([, c]) => c > 0)
+    .map(([pw]) => {
+      const left = chargesLeft(p, ctl.state, pw);
+      const armed = (pw === 'link' && linkMode) || (pw === 'phase' && moveMode && ctl.selected !== null);
+      return `<button class="power ${armed ? 'on' : ''}" data-pw="${pw}" ${left <= 0 || !can ? 'disabled' : ''} title="${escapeHtml(POWERS[pw].rule)}"><b>${POWERS[pw].name}</b><span>${left} left · ${POWERS[pw].key}</span></button>`;
+    })
+    .join('');
+  $('realm-chips').innerHTML = chips.join('');
+  $('realm-powers').innerHTML = powers;
+  $('realm-powers').hidden = !powers;
+  el.querySelectorAll<HTMLButtonElement>('button[data-r]').forEach((b) => (b.onclick = () => setReality(b.dataset.r === 'all' ? null : Number(b.dataset.r))));
+  el.querySelectorAll<HTMLButtonElement>('button[data-pw]').forEach((b) => (b.onclick = () => usePower(b.dataset.pw as Power)));
+  $('vision-btn').onclick = () => cycleVision();
+}
+
+/**
+ * Result postcards: a snapshot of the restored 3D world with the level, stars and secrets, saved as an image.
+ * Offered only where the platform can share or download a file (standalone pages, or Web Share with files);
+ * inside the Reddit post's embedded view the button is not shown.
+ */
+function postcardSupported(): boolean {
+  try {
+    const top = window.top === window;
+    const share = typeof navigator.canShare === 'function' && navigator.canShare({ files: [new File([''], 'x.jpg', { type: 'image/jpeg' })] });
+    return top || share;
+  } catch {
+    return false;
+  }
+}
+
+async function sharePostcard(l: Level, s: number, secrets: string[]) {
+  const img = new Image();
+  img.src = world.snapshot();
+  await img.decode().catch(() => undefined);
+  const c = document.createElement('canvas');
+  c.width = 1200;
+  c.height = 675;
+  const g = c.getContext('2d');
+  if (!g) return toast('Postcards are not supported here.');
+  const k = Math.max(c.width / (img.width || 1), c.height / (img.height || 1));
+  g.fillStyle = '#0b1426';
+  g.fillRect(0, 0, c.width, c.height);
+  if (img.width) g.drawImage(img, (c.width - img.width * k) / 2, (c.height - img.height * k) / 2, img.width * k, img.height * k);
+  const grad = g.createLinearGradient(0, c.height - 220, 0, c.height);
+  grad.addColorStop(0, 'rgba(5,8,15,0)');
+  grad.addColorStop(1, 'rgba(5,8,15,0.92)');
+  g.fillStyle = grad;
+  g.fillRect(0, c.height - 220, c.width, 220);
+  g.fillStyle = '#f4ebdd';
+  g.font = '600 22px system-ui, sans-serif';
+  const laws = (l.realities ?? []).map((r) => LAWS[r.law].name).join(' + ');
+  g.fillText(`FRACTURE${laws ? ` · Parallel Realities · ${laws}` : ''}`, 40, c.height - 128);
+  g.font = '700 46px Georgia, serif';
+  g.fillText(l.title, 40, c.height - 76);
+  g.font = '500 24px system-ui, sans-serif';
+  g.fillStyle = '#ffc24a';
+  g.fillText(`${'★'.repeat(s)}${'☆'.repeat(3 - s)}  ·  ${ctl.moves} moves (par ${l.par})${secrets.length ? `  ·  ◆ ${secrets.join(', ')}` : ''}`, 40, c.height - 34);
+  const blob = await new Promise<Blob | null>((ok) => c.toBlob(ok, 'image/jpeg', 0.9));
+  if (!blob) return toast('Could not make the postcard.');
+  const file = new File([blob], `fracture-${l.id}.jpg`, { type: 'image/jpeg' });
+  try {
+    if (typeof navigator.canShare === 'function' && navigator.canShare({ files: [file] })) return void (await navigator.share({ files: [file], title: `FRACTURE · ${l.title}` }));
+  } catch {
+    /* cancelled share falls through to a download */
+  }
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = file.name;
+  a.click();
+  window.setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  toast('Postcard saved.');
+}
+
+/** The powers a level grants, with their charges and rules (empty when none). */
+function powerList(p: GeneratedPuzzle): string {
+  const list = (Object.entries(p.powers ?? {}) as [Power, number][]).filter(([, n]) => n > 0);
+  return list.map(([pw, n]) => `<br/><b>${POWERS[pw].name} ×${n} (${POWERS[pw].key}):</b> ${escapeHtml(POWERS[pw].rule)}`).join('');
+}
+
+function cycleVision() {
+  vision = VISIONS[(VISIONS.indexOf(vision) + 1) % VISIONS.length]!;
+  applyVision();
+  toast(
+    vision === 'normal'
+      ? 'Vision: Normal.'
+      : vision === 'resource'
+        ? 'Resource Vision: living islands bright, every terminal shown.'
+        : vision === 'hazard'
+          ? 'Hazard Vision: scorched, flooded and doomed islands in red.'
+          : 'Quantum Vision: rifts, crystals and entangled twins glow.'
+  );
+  renderRealm();
+}
+
+function applyVision() {
+  const doomed = new Set((ctl.puzzle.events ?? []).filter((e) => e.move > timeOf(ctl.state, ctl.moves)).map((e) => e.slot));
+  world.setVision(vision, ctl.sim, doomed);
 }
 
 void boot();

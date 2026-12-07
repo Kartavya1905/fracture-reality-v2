@@ -934,6 +934,48 @@ export class SpatialAudio {
     this.tone({ f: 140, f1: 80, dur: 0.18, gain: 0.35 });
   }
 
+  // ── Parallel realities ────────────────────────────────────────────────
+  /**
+   * Crossing into another reality: a filtered whoosh whose pitch is that reality's signature (the spatial
+   * mix itself crossfades as the listener glides with the camera, since every island emits from its own place).
+   */
+  reality(law: string) {
+    if (!this.ctx || !this.gate('reality', 250)) return;
+    this.count('reality');
+    const f = REALITY_PITCH[law] ?? 220;
+    this.noise({ dur: 0.7, gain: 0.12, type: 'bandpass', f: f * 6, f1: f * 2, q: 2, attack: 0.15, bus: 'ui' });
+    this.tone({ f, f1: f * 1.5, dur: 0.6, gain: 0.05, type: 'triangle', attack: 0.1, bus: 'ui' });
+    this.tone({ f: f * 2, dur: 0.5, gain: 0.025, delay: 0.12, bus: 'ui' });
+  }
+
+  /** One recognisable cue per reality power. */
+  power(kind: 'gravity' | 'phase' | 'link' | 'thermal' | 'rewind') {
+    if (!this.ctx) return;
+    this.count(`power:${kind}`);
+    if (kind === 'gravity') {
+      this.tone({ f: 90, f1: 360, dur: 0.6, gain: 0.12, type: 'sawtooth', attack: 0.05, bus: 'magic' });
+      this.noise({ dur: 0.6, gain: 0.1, type: 'lowpass', f: 300, f1: 2400, bus: 'magic' });
+    } else if (kind === 'phase') {
+      this.tone({ f: 880, f1: 220, dur: 0.4, gain: 0.07, bus: 'magic' });
+      this.tone({ f: 330, f1: 1320, dur: 0.4, gain: 0.05, delay: 0.2, bus: 'magic' });
+    } else if (kind === 'link') {
+      [1318.5, 1568, 2093].forEach((f, i) => this.tone({ f, dur: 0.5, gain: 0.04, delay: i * 0.06, bus: 'magic' }));
+    } else if (kind === 'thermal') {
+      this.noise({ dur: 0.9, gain: 0.12, type: 'highpass', f: 6000, f1: 2500, attack: 0.05, bus: 'magic' });
+      this.tone({ f: 660, f1: 440, dur: 0.8, gain: 0.04, bus: 'magic' });
+    } else {
+      this.noise({ dur: 0.8, gain: 0.1, type: 'bandpass', f: 400, f1: 2400, q: 1.5, attack: 0.5, bus: 'magic' });
+      [784, 659.25, 523.25].forEach((f, i) => this.tone({ f, dur: 0.3, gain: 0.05, delay: i * 0.12, bus: 'magic' }));
+    }
+  }
+
+  /** A secret discovery: a slow bell chord. */
+  discovery() {
+    if (!this.ctx) return;
+    this.count('discovery');
+    [392, 493.88, 587.33, 783.99].forEach((f, i) => this.tone({ f, dur: 1.6, gain: 0.05, type: 'sine', delay: i * 0.18, attack: 0.05, bus: 'complete' }));
+  }
+
   achievement(stars: number) {
     if (!this.ctx) return;
     this.count('achievement');
@@ -1023,6 +1065,9 @@ function fxBus(type: IslandType): Bus | null {
 }
 
 const coarse = () => typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
+
+/** Each reality's signature pitch (Hz) for crossings. */
+const REALITY_PITCH: Record<string, number> = { prime: 220, inverse: 277.18, cryo: 329.63, infernal: 146.83, quantum: 369.99, temporal: 196, eclipse: 164.81 };
 
 function hash(s: string): number {
   let h = 2166136261;

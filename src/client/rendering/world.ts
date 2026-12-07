@@ -3,6 +3,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { SIDE_VEC } from '../../shared/engine/islands';
+import { LAWS } from '../../shared/engine/realities';
 import type { GeneratedPuzzle, IslandType, Link, SimResult, Slot } from '../../shared/engine/types';
 import { IslandView, LEVEL_HEIGHT, SPACING, TOP } from './islandView';
 import { LinkLayer, type LinkEnd } from './links';
@@ -16,6 +17,8 @@ export type PickHandlers = {
   drop(from: number, slot: number | null): void;
 };
 
+/** Gap between realities laid side by side, in slots. */
+const REALITY_GAP = 2.2;
 const ISLAND_TYPES: IslandType[] = ['forest', 'waterfall', 'village', 'desert', 'farmland', 'watermill', 'frozen', 'volcano', 'crystal'];
 
 export class World {
@@ -202,7 +205,199 @@ export class World {
   }
 
   slotPosition(slot: Slot): THREE.Vector3 {
-    return new THREE.Vector3(slot.x * SPACING, slot.level * LEVEL_HEIGHT, slot.z * SPACING);
+    return new THREE.Vector3(slot.x * SPACING + (this.realityX[slot.r ?? 0] ?? 0), slot.level * LEVEL_HEIGHT, slot.z * SPACING);
+  }
+
+  // ── Parallel realities ─────────────────────────────────────────────────
+  /** World-space x offset of each reality (they float side by side, the active one framed by the camera). */
+  private realityX: number[] = [0];
+  private realityBoxes: THREE.Box3[] = [];
+  private realityDecor = new THREE.Group();
+  private portals: { mesh: THREE.Mesh; ph: number }[] = [];
+  private twins: { line: THREE.Line; a: string; b: string }[] = [];
+  private fullBounds = new THREE.Box3();
+  private fullCenter = new THREE.Vector3();
+  private fullRadius = 30;
+  /** Which reality the camera frames (null: all of them). */
+  activeReality: number | null = null;
+
+  private layoutRealities(puzzle: GeneratedPuzzle) {
+    const n = Math.max(1, puzzle.realities?.length ?? 1);
+    this.realityX = [0];
+    let x = 0;
+    for (let r = 1; r < n; r++) {
+      const prev = puzzle.slots.filter((s) => (s.r ?? 0) === r - 1);
+      const cur = puzzle.slots.filter((s) => (s.r ?? 0) === r);
+      const maxPrev = Math.max(0, ...prev.map((s) => s.x));
+      const minCur = Math.min(0, ...cur.map((s) => s.x));
+      x += (maxPrev - minCur + 1 + REALITY_GAP) * SPACING;
+      this.realityX.push(x);
+    }
+  }
+
+  /** Platforms, portals and entanglement threads for multi-reality puzzles. */
+  private buildRealityDecor(puzzle: GeneratedPuzzle) {
+    this.scene.remove(this.realityDecor);
+    this.realityDecor.traverse((o) => {
+      const m = o as THREE.Mesh;
+      m.geometry?.dispose();
+      (m.material as THREE.Material | undefined)?.dispose?.();
+    });
+    this.realityDecor = new THREE.Group();
+    this.portals = [];
+    this.twins = [];
+    this.realityBoxes = [];
+    const n = puzzle.realities?.length ?? 1;
+    if (n < 2) return;
+    for (let r = 0; r < n; r++) {
+      const box = new THREE.Box3();
+      for (const s of puzzle.slots.filter((x) => (x.r ?? 0) === r)) {
+        const p = this.slotPosition(s);
+        box.expandByPoint(p.clone().add(new THREE.Vector3(6, 6, 6)));
+        box.expandByPoint(p.clone().add(new THREE.Vector3(-6, -2, -6)));
+      }
+      this.realityBoxes.push(box);
+      const law = LAWS[puzzle.realities![r]!.law];
+      const size = box.getSize(new THREE.Vector3());
+      const c = box.getCenter(new THREE.Vector3());
+      // A faint glowing plate under each reality, in its law's colour.
+      const plate = new THREE.Mesh(
+        new THREE.CylinderGeometry(1, 1, 0.3, 48),
+        new THREE.MeshBasicMaterial({ color: law.color, transparent: true, opacity: 0.09, depthWrite: false })
+      );
+      plate.scale.set(size.x * 0.5 + 1, 1, size.z * 0.5 + 1);
+      plate.position.set(c.x, -2.6, c.z);
+      const ring = new THREE.Mesh(
+        new THREE.TorusGeometry(1, 0.012, 6, 96).rotateX(Math.PI / 2),
+        new THREE.MeshBasicMaterial({ color: law.color, transparent: true, opacity: 0.55, depthWrite: false })
+      );
+      ring.scale.set(size.x * 0.5 + 1, 1, size.z * 0.5 + 1);
+      ring.position.set(c.x, -2.4, c.z);
+      this.realityDecor.add(plate, ring);
+    }
+    // Portals: a ring standing on each rift side, glowing in the colour of the reality it opens onto.
+    for (const rift of puzzle.rifts ?? []) {
+      for (const [id, side, other] of [[rift.a, rift.sa, rift.b], [rift.b, rift.sb, rift.a]] as const) {
+        const s = puzzle.slots.find((x) => x.id === id);
+        const o = puzzle.slots.find((x) => x.id === other);
+        if (!s || !o) continue;
+        const law = LAWS[puzzle.realities![o.r ?? 0]?.law ?? 'prime'];
+        const [dx, dz] = SIDE_VEC[side];
+        const mesh = new THREE.Mesh(
+          new THREE.TorusGeometry(2.4, 0.32, 10, 40),
+          new THREE.MeshBasicMaterial({ color: law.color, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false })
+        );
+        const disc = new THREE.Mesh(
+          new THREE.CircleGeometry(2.3, 32),
+          new THREE.MeshBasicMaterial({ color: law.color, transparent: true, opacity: 0.22, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide })
+        );
+        mesh.add(disc);
+        mesh.position.copy(this.slotPosition(s)).add(new THREE.Vector3(dx * 6.1, 2.6, dz * 6.1));
+        mesh.rotation.y = dx !== 0 ? Math.PI / 2 : 0;
+        mesh.userData.portal = true;
+        this.realityDecor.add(mesh);
+        this.portals.push({ mesh, ph: this.portals.length * 1.7 });
+      }
+    }
+    // Entangled twins: a violet thread between the pair.
+    for (const e of puzzle.entangled ?? []) {
+      const g = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]);
+      const line = new THREE.Line(g, new THREE.LineDashedMaterial({ color: '#c58cff', dashSize: 1.2, gapSize: 0.8, transparent: true, opacity: 0.8 }));
+      line.frustumCulled = false;
+      this.realityDecor.add(line);
+      this.twins.push({ line, a: e.a, b: e.b });
+    }
+    this.scene.add(this.realityDecor);
+  }
+
+  /** Frames one reality (or all with null) and remembers the choice; the camera glides there. */
+  setActiveReality(r: number | null, instant = false) {
+    this.glide = null;
+    const n = this.puzzle?.realities?.length ?? 1;
+    this.activeReality = n < 2 ? null : r;
+    const box = this.activeReality === null ? this.fullBounds : (this.realityBoxes[this.activeReality] ?? this.fullBounds);
+    this.bounds.copy(box);
+    box.getCenter(this.center);
+    const sphere = new THREE.Sphere();
+    box.getBoundingSphere(sphere);
+    this.radius = sphere.radius;
+    if (instant || this.reducedMotion) {
+      this.userMovedCamera = false;
+      this.fitCamera(true);
+      return;
+    }
+    // Glide: move the orbit target and camera together over ~0.6 s (frame() eases toward the goal).
+    const from = this.controls.target.clone();
+    const camFrom = this.camera.position.clone();
+    this.fitCamera(true);
+    this.glide = { t: performance.now(), from, to: this.controls.target.clone(), camFrom, camTo: this.camera.position.clone() };
+    this.controls.target.copy(from);
+    this.camera.position.copy(camFrom);
+  }
+  /**
+   * Reality Vision. normal: the world as it is. resource: alive islands bright, the rest greyed, every terminal
+   * icon shown. hazard: scorched, flooded and doomed islands in red, the rest greyed. quantum: entangled twins,
+   * crystals and islands on rift ends glow violet. Purely visual; re-applied whenever the simulation changes.
+   */
+  setVision(mode: 'normal' | 'resource' | 'hazard' | 'quantum', sim: SimResult, doomedSlots: ReadonlySet<number> = new Set()) {
+    if (!this.puzzle) return;
+    const p = this.puzzle;
+    const twins = new Set((p.entangled ?? []).flatMap((e) => [e.a, e.b]));
+    const riftSlots = new Set((p.rifts ?? []).flatMap((r) => [r.a, r.b]));
+    for (const isl of p.islands) {
+      const v = this.views.get(isl.id);
+      const st = sim.islands[isl.id];
+      if (!v) continue;
+      const slot = v.body.userData.slot as number;
+      let tint = '#ffffff';
+      if (mode === 'resource') tint = st?.active ? '#ffffff' : '#5d6478';
+      else if (mode === 'hazard') tint = st?.scorched || st?.flooded || doomedSlots.has(slot) ? '#ff5a3a' : '#6d7487';
+      else if (mode === 'quantum') tint = twins.has(isl.id) || isl.type === 'crystal' || riftSlots.has(slot) ? '#d9b8ff' : '#5d6478';
+      v.setTint(tint);
+    }
+    if (mode === 'resource') {
+      this.visionBadges ??= this.badgeOpacity;
+      this.badgeOpacity = 1;
+    } else if (this.visionBadges !== null) {
+      this.badgeOpacity = this.visionBadges;
+      this.visionBadges = null;
+    }
+    for (const pt of this.portals) pt.mesh.scale.setScalar(mode === 'quantum' ? 1.35 : 1);
+  }
+  private visionBadges: number | null = null;
+
+  /** The current view as an image (rendered now, so the drawing buffer is fresh). */
+  snapshot(): string {
+    this.renderer.render(this.scene, this.camera);
+    return this.canvas.toDataURL('image/jpeg', 0.88);
+  }
+
+  private glide: { t: number; from: THREE.Vector3; to: THREE.Vector3; camFrom: THREE.Vector3; camTo: THREE.Vector3 } | null = null;
+
+  private updateRealityDecor(dt: number, t: number) {
+    if (this.glide) {
+      // Wall-clock timing: the glide lasts 0.6 s even when frames are slow.
+      const u = Math.min(1, (performance.now() - this.glide.t) / 600);
+      const k = u * u * (3 - 2 * u);
+      this.controls.target.lerpVectors(this.glide.from, this.glide.to, k);
+      this.camera.position.lerpVectors(this.glide.camFrom, this.glide.camTo, k);
+      if (u >= 1) this.glide = null;
+    }
+    for (const p of this.portals) {
+      const m = p.mesh.material as THREE.MeshBasicMaterial;
+      m.opacity = this.reducedMotion ? 0.8 : 0.65 + 0.3 * Math.sin(t * 2.4 + p.ph);
+      if (!this.reducedMotion) p.mesh.rotateZ(dt * 0.8);
+    }
+    for (const tw of this.twins) {
+      const a = this.views.get(tw.a);
+      const b = this.views.get(tw.b);
+      if (!a || !b) continue;
+      const pos = tw.line.geometry.getAttribute('position') as THREE.BufferAttribute;
+      pos.setXYZ(0, a.root.position.x, a.root.position.y + TOP + 4, a.root.position.z);
+      pos.setXYZ(1, b.root.position.x, b.root.position.y + TOP + 4, b.root.position.z);
+      pos.needsUpdate = true;
+      tw.line.computeLineDistances();
+    }
   }
 
   setPuzzle(puzzle: GeneratedPuzzle, slotOf: (i: number) => number, rotOf: (i: number) => number) {
@@ -227,6 +422,7 @@ export class World {
     this.links.clear();
     this.ghostLinks.clear();
     this.puzzle = puzzle;
+    this.layoutRealities(puzzle);
 
     const box = new THREE.Box3();
     const markerGeo = new THREE.BoxGeometry(10.4, 0.25, 10.4);
@@ -267,21 +463,27 @@ export class World {
     });
     box.getCenter(this.center);
     this.bounds.copy(box);
+    this.fullBounds.copy(box);
     this.placeShards(box);
     const sphere = new THREE.Sphere();
     box.getBoundingSphere(sphere);
     this.radius = sphere.radius;
+    this.fullCenter.copy(this.center);
+    this.fullRadius = this.radius;
+    this.buildRealityDecor(puzzle);
+    this.glide = null;
+    this.activeReality = null;
     this.fitCamera(true);
 
-    const d = this.radius + 10;
+    const d = this.fullRadius + 10;
     const sc = this.sun.shadow.camera;
     sc.left = sc.bottom = -d;
     sc.right = sc.top = d;
     sc.near = 1;
     sc.far = d * 4;
     sc.updateProjectionMatrix();
-    this.sun.position.copy(this.center).add(new THREE.Vector3(22, 40, 18));
-    this.sun.target.position.copy(this.center);
+    this.sun.position.copy(this.fullCenter).add(new THREE.Vector3(22, 40, 18));
+    this.sun.target.position.copy(this.fullCenter);
   }
 
   /** Small bronze chains under fixed islands mark them as anchored. */
@@ -427,8 +629,16 @@ export class World {
     if (!a || !b) return null;
     const pa = at?.get(l.from) ?? a.targetPos;
     const pb = at?.get(l.to) ?? b.targetPos;
-    if (l.kind === 'bridge') {
+    if (l.kind === 'bridge' || l.kind === 'quantum') {
       return { from: pa.clone().add(new THREE.Vector3(0, TOP + 3.0, 0)), to: pb.clone().add(new THREE.Vector3(0, TOP + 0.8, 0)) };
+    }
+    if (l.kind === 'rift' && l.fromSide !== 'D') {
+      // Out through the source's portal, in through the portal at the other end.
+      const [dx, dz] = SIDE_VEC[l.fromSide];
+      const rift = this.puzzle?.rifts?.find((r) => (a.body.userData.slot === r.a && r.sa === l.fromSide) || (a.body.userData.slot === r.b && r.sb === l.fromSide));
+      const enter = rift ? (a.body.userData.slot === rift.a ? rift.sb : rift.sa) : l.fromSide;
+      const [ex, ez] = SIDE_VEC[enter];
+      return { from: pa.clone().add(new THREE.Vector3(dx * 6.1, 2.6, dz * 6.1)), to: pb.clone().add(new THREE.Vector3(ex * 6.1, 2.6, ez * 6.1)) };
     }
     if (l.fromSide === 'D') {
       return { from: pa.clone().add(new THREE.Vector3(0, -0.2, 0)), to: pb.clone().add(new THREE.Vector3(0, TOP + 0.3, 0)) };
@@ -676,6 +886,7 @@ export class World {
     }
     this.links.update(dt, t, this.reducedMotion);
     this.ghostLinks.update(dt, t, this.reducedMotion);
+    if (this.realityBoxes.length) this.updateRealityDecor(dt, t);
     if (this.dropRing.visible) {
       const pulse = this.reducedMotion ? 1 : 1 + Math.sin(t * 6) * 0.06;
       this.dropRing.scale.setScalar(pulse);

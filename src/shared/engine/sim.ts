@@ -342,7 +342,10 @@ export function simulate(puzzle: PuzzleDef, state: BoardState, moves = 0, par = 
   const required = puzzle.required.map(check);
   const optional = puzzle.optional.map(check);
   const result: SimResult = { islands, links, delivered, objectives: { required, optional }, solved: required.every(Boolean), prosperity, produced };
-  if (isMulti(puzzle)) result.secrets = secretsOf(puzzle, result, thriving, wouldScorch, active);
+  if (isMulti(puzzle)) {
+    const levelOf = (id: string) => ctx.byId.get(state.slot[puzzle.islands.findIndex((x) => x.id === id)] ?? -1)?.level ?? 0;
+    result.secrets = secretsOf(puzzle, result, levelOf, wouldScorch, active);
+  }
   return result;
 }
 
@@ -351,11 +354,11 @@ export function simulate(puzzle: PuzzleDef, state: BoardState, moves = 0, par = 
  * - Amethyst Oasis: an active desert whose water arrives on a crystal beam or quantum link.
  * - Enchanted Forest: an active forest whose water arrives on a crystal beam or quantum link.
  * - Glacial Aurora: an active glacier melted by heat that crossed a rift from another reality.
- * - Festival of Lights: a thriving village lit by power that crossed a rift or a quantum link.
+ * - Skyfall Spring: water poured upward (reversed gravity) onto an island above brings it to life.
  * - Obsidian Garden: thermal inversion lets a forest, farm or village live against a volcano vent that would burn it.
  * - World Harmony: every island in every reality is alive.
  */
-function secretsOf(puzzle: PuzzleDef, sim: SimResult, thriving: boolean[], wouldScorch: boolean[], active: boolean[]): DiscoveryId[] {
+function secretsOf(puzzle: PuzzleDef, sim: SimResult, levelOf: (id: string) => number, wouldScorch: boolean[], active: boolean[]): DiscoveryId[] {
   const type = (id: string) => puzzle.islands.find((x) => x.id === id)?.type;
   const into = (to: IslandType, res: Resource, kinds: Link['kind'][]) =>
     sim.links.some((l) => l.amount > 0 && l.res === res && kinds.includes(l.kind) && type(l.to) === to && sim.islands[l.to]?.active);
@@ -364,8 +367,7 @@ function secretsOf(puzzle: PuzzleDef, sim: SimResult, thriving: boolean[], would
   if (into('frozen', 'heat', ['rift'])) out.push('glacial-aurora');
   if (into('forest', 'water', ['bridge', 'quantum'])) out.push('enchanted-forest');
   if (wouldScorch.some((w, i) => w && active[i])) out.push('obsidian-garden');
-  const villageIdx = (id: string) => puzzle.islands.findIndex((x) => x.id === id);
-  if (sim.links.some((l) => l.amount > 0 && l.res === 'electricity' && (l.kind === 'rift' || l.kind === 'quantum') && type(l.to) === 'village' && thriving[villageIdx(l.to)])) out.push('festival-of-lights');
+  if (sim.links.some((l) => l.amount > 0 && l.res === 'water' && l.fromSide === 'D' && levelOf(l.to) > levelOf(l.from) && sim.islands[l.to]?.active)) out.push('skyfall-spring');
   if (puzzle.islands.every((isl) => sim.islands[isl.id]?.active)) out.push('world-harmony');
   return out;
 }

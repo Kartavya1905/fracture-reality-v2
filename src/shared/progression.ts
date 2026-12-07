@@ -35,6 +35,22 @@ export function levelUnlocked(id: string, done: ReadonlySet<string>): boolean {
   return n >= 7;
 }
 
+/**
+ * Parallel Realities: "r3-2". Open from the start (the expansion's first proof is r1-1). A level opens when the
+ * previous one is done; a chapter opens after 3 of the previous chapter's 4.
+ */
+export function realityUnlocked(id: string, done: ReadonlySet<string>): boolean {
+  const m = /^r(\d)-(\d+)$/.exec(id);
+  if (!m) return /^rd-\d+$/.test(id);
+  const c = Number(m[1]);
+  const l = Number(m[2]);
+  if (l > 1) return done.has(`r${c}-${l - 1}`);
+  if (c === 1) return true;
+  let n = 0;
+  for (let k = 1; k <= 4; k++) if (done.has(`r${c - 1}-${k}`)) n++;
+  return n >= 3;
+}
+
 // ── Personal world unlocks ──────────────────────────────────────────────────
 export const STARTER_FRAGMENTS: IslandType[] = ['waterfall', 'forest', 'farmland'];
 /** One more fragment for every 2 campaign levels restored. */
