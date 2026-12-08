@@ -1,9 +1,9 @@
 # FRACTURE V2: agent notes
 
-Daily 3D puzzle for the Reddit Game of the Day Hackathon 2026 (deadline 2026-12-08, 6pm PST). **This is V2**, the parallel-realities development copy, on branch `feature/parallel-realities`. Devvit Web app `fracture-reality-v2` (its own playtest sub, r/fracture_reality_v2_dev). The stable V1 lives in `../FRACTURE` (app `fracture-reality`, r/fracture_reality_dev, git tag `fracture-v1-stable`).
+Daily 3D puzzle for the Reddit Game of the Day Hackathon 2026 (deadline 2026-12-08, 6pm PST). **This is V2**, the parallel-realities development copy, on branch `feature/parallel-realities`. Devvit Web app `fracture-reality-v2` (version 0.0.1 uploaded 2026-12-07; Devvit created its own playtest sub r/fracture_reality__dev, with two underscores. Don't confuse it with V1's r/fracture_reality_dev). The stable V1 lives in `../FRACTURE` (app `fracture-reality`, r/fracture_reality_dev, git tag `fracture-v1-stable`).
 
 ## Hard rules
-- Work only inside this folder. Never write to `../FRACTURE` (V1, read-only comparison only), never upload V2 as `fracture-reality`, and never install V2 to r/fracture_reality_dev. Redis keys use the `f:v2` prefix.
+- Work only inside this folder. Never write to `../FRACTURE` (V1, read-only comparison only), never upload V2 as `fracture-reality`, and never install V2 to r/fracture_reality_dev (V1, one underscore). V2 is installed only in r/fracture_reality__dev. Redis keys use the `f:v2` prefix.
 - `assets/references/*.png` is original artwork: read-only, never move or re-encode it.
 - Never run `devvit publish` and never submit to App Review or Devpost. Use `devvit upload` and `devvit playtest` only.
 - Ask the user before any public post, comment or other externally visible change.
