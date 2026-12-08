@@ -6,7 +6,7 @@ The world has shattered into floating islands, and in V2 it is also split in two
 
 | | |
 | --- | --- |
-| Play (Reddit playtest) | https://www.reddit.com/r/fracture_reality__dev/ |
+| Play on Reddit | https://www.reddit.com/r/fracture_reality__dev/comments/1yfn3l6/fracture_world_8_frostfire_gate/ (playtest sub: https://www.reddit.com/r/fracture_reality__dev/) |
 | App | https://developers.reddit.com/apps/fracture-reality-v2 (v0.0.1, private upload; not published, not in App Review) |
 | Code | https://github.com/Kartavya1905/fracture-reality-v2 |
 

@@ -4,7 +4,7 @@
 | | |
 | --- | --- |
 | Playtest subreddit | https://www.reddit.com/r/fracture_reality__dev/ |
-| Demo post | *Fill in: the direct URL of the FRACTURE post in r/fracture_reality__dev (open the post, copy its address).* |
+| Demo post | https://www.reddit.com/r/fracture_reality__dev/comments/1yfn3l6/fracture_world_8_frostfire_gate/ (World #8, Frostfire Gate: a two-reality daily, Prime + Inverse) |
 | App | https://developers.reddit.com/apps/fracture-reality-v2 (v0.0.1, private upload; not published, not in App Review) |
 | Code | https://github.com/Kartavya1905/fracture-reality-v2 |
 
@@ -60,7 +60,7 @@
 Record only in r/fracture_reality__dev with your own account. Don't stage fake community activity: the archive shows only what real players found.
 
 ## Checklist (owner)
-- [ ] Open r/fracture_reality__dev and copy the direct URL of the FRACTURE post into the Links table above and into Devpost.
+- [x] Demo post URL recorded above. Use it in Devpost.
 - [ ] Work through the manual checks in `docs/FINAL_REPORT_V2.md` (phone, audio, sharing).
 - [ ] Record the demo video (script above) and take gallery screenshots, or use `docs/evidence/`.
 - [ ] GitHub repo settings: description, website and topics (values in `docs/FINAL_REPORT_V2.md`).

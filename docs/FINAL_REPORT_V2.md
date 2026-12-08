@@ -4,7 +4,7 @@
 | | |
 | --- | --- |
 | Playtest subreddit | https://www.reddit.com/r/fracture_reality__dev/ (created by Devvit on the first upload; two underscores) |
-| Demo post | Not recorded here yet: the owner copies the post's URL from Reddit (Claude's browsers can't open reddit.com). |
+| Demo post | https://www.reddit.com/r/fracture_reality__dev/comments/1yfn3l6/fracture_world_8_frostfire_gate/ (posted by the app account u/fracture-reality-v2 when it was installed, 2026-12-08 03:2x UTC, which was already world #8) |
 | App | https://developers.reddit.com/apps/fracture-reality-v2 (URL printed by `devvit upload`) |
 | Code | https://github.com/Kartavya1905/fracture-reality-v2 (`main` = V2) |
 
@@ -30,7 +30,7 @@
 
 ## Manual checks for the owner
 Tick these on Reddit (r/fracture_reality__dev). Desktop first, then the Reddit phone app.
-1. **Post URL.** Open the FRACTURE post and copy its address into `docs/SUBMISSION.md` and Devpost.
+1. **Post URL.** Done: recorded above. Paste it into Devpost.
 2. **Signature without progression.** With a second Reddit account that has never played, or after asking a friend: the home screen shows The Divided Kingdom and it opens straight away.
 3. **Full completion.** Finish The Divided Kingdom: the restoration sequence plays (tap skips it), then the result card shows the stars and moves.
 4. **Community archive.** On the result card press Levels: the Discovery archive lists your finds as "First found by u/… (you!)", and the rest as silhouettes.
