@@ -134,4 +134,9 @@ Screenshots: `tests/screenshots/desktop-0[1-4]-*.png`, `mobile-0[1-3]-*.png`.
 
 ## Not measured (and not claimed)
 - **Real-device performance.** The e2e run reports about 60 fps, but that's headless software rendering on a desktop CPU, not a phone. The client has adaptive pixel ratio, shadow downgrade, pause when hidden, and WebGL context-loss handling, but none of it has been measured on a real phone yet.
-- **Behaviour inside Reddit's webview** (sign-in, `showShareSheet`, comments posted as the user, scheduler firing). These need the Devvit playtest.
+- **Behaviour inside Reddit's webview**, beyond what's listed under "Inside Reddit" below: `showShareSheet`, comments posted as the user, the daily scheduler firing.
+
+## Inside Reddit (2026-12-07)
+- `fracture-reality-v2` v0.0.1 uploaded and installed in r/fracture_reality__dev (the playtest sub Devvit created). `devvit list installs` confirms it there, and V1's r/fracture_reality_dev still has only `fracture-reality` v0.0.7.
+- The owner opened the V2 post in a desktop browser and played the signature challenge: the reality switcher, the Resource Vision legend, Thermal Inversion and the hints all worked (`docs/evidence/reddit/01-signature-in-reddit.webp`).
+- Not checked inside Reddit: the Reddit phone app, a finished result card, the share sheet.

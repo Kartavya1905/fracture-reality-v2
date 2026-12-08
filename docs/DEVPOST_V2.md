@@ -52,6 +52,6 @@ Making two worlds readable on a phone. The two realities stack along the camera'
 devvit, reddit, three.js, typescript, vite, hono, redis, blender, vitest, playwright
 
 ## Links (fill in after verification)
-- App: https://developers.reddit.com/apps/fracture-reality-v2 (only once the upload is verified)
+- App: https://developers.reddit.com/apps/fracture-reality-v2 (v0.0.1, uploaded 2026-12-07; not published, not in App Review)
 - Playtest: https://www.reddit.com/r/fracture_reality__dev (app fracture-reality-v2 v0.0.1, https://developers.reddit.com/apps/fracture-reality-v2)
 - Video: docs/evidence (local recording of the signature challenge; re-record on Reddit for submission)

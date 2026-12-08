@@ -18,4 +18,8 @@ hook `__fracture.move`, which calls the same `tryMove` as the on-screen controls
 | 10-mobile-390x844.png | The signature challenge on an emulated 390×844 phone |
 | page@*.webm | Recording of the e2e signature run (`RECORD=1 E2E_ONLY=signature`) |
 
-Reddit captures (playtest on r/fracture_reality__dev) are added under `reddit/` only after the upload has been verified.
+Reddit captures (playtest on r/fracture_reality__dev, v0.0.1):
+
+| File | Shows |
+|---|---|
+| reddit/01-signature-in-reddit.webp | The signature challenge running inside the Reddit post (owner's desktop browser, 2026-12-07): reality switcher, Resource Vision legend, Thermal Inversion power, hint |
