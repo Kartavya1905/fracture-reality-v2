@@ -45,6 +45,12 @@ async function run() {
   await page.mouse.click(640, 120);
   for (const m of SIGNATURE.solution.slice(0, 3)) await move(page, m, 500);
   await page.waitForTimeout(800);
+  // Butterfly Paradox: pressing T first shows what cooling each world would do to both.
+  await page.keyboard.press('t');
+  await page.waitForSelector('.forecast', { timeout: 5000 });
+  await page.waitForTimeout(400);
+  await shot(page, '11-butterfly-paradox-forecast');
+  await page.click('.fc-cancel');
   await move(page, SIGNATURE.solution[3]!, 650);
   await shot(page, '03-two-connected-realities-heat-crossing');
   await page.keyboard.press('v');
@@ -59,6 +65,7 @@ async function run() {
   await shot(page, '08-restoration-sequence');
   await page.waitForSelector('#result:not([hidden])', { timeout: 15000 }).catch(() => undefined);
   await page.waitForTimeout(800);
+  await shot(page, '12-result-card');
   await page.click('#r-levels');
   await page.waitForTimeout(600);
   await page.evaluate(() => document.querySelector('.archive')?.scrollIntoView());

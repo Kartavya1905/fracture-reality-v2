@@ -1,16 +1,16 @@
 # Implementation status
 
-Updated 2026-12-07 UTC. "Verified" means exercised by a test or a recorded run (see TEST_REPORT.md).
+Updated 2026-12-08 UTC. "Verified" means exercised by a test or a recorded run (see TEST_REPORT.md).
 
 ## V2: Parallel Realities (this copy only; see PARALLEL_REALITIES.md)
 | Area | Status |
 | --- | --- |
 | Engine | ✅ verified: realities, rifts, 7 data-driven laws, 5 powers with charges, atomic entanglement, temporal clock + rewind, cross-reality loops stalled, canonical keys, solver over powers (`tests/realities.test.ts`). All V1 levels and tests unchanged |
-| Content | ✅ 24 two-reality levels in 6 chapters + 7 advanced dailies (every 4th daily world). Each one re-verified by tests: witness replays to 3★ in exactly par, interconnected (no solution without rifts/phase/link), chapter power necessary, every secret reachable (`tests/realities-content.test.ts`) |
+| Content | ✅ 24 two-reality levels in 6 chapters + 14 reality dailies (from world #8 every daily world, 14-day cycle; before that every 4th) + the signature level `rs-1`. Exact BFS par on all of them. Each one re-verified by tests: witness replays to 3★ in exactly par, interconnected (no solution without rifts/phase/link), chapter power necessary, every secret reachable (`tests/realities-content.test.ts`) |
 | Server | ✅ level kind `realities`, gating, replay verification, secrets only from the server replay, first discoverer via `hSetNX` (concurrency test), daily discoveries |
-| Client | ✅ both realities in 3D with camera glide, law plates and sky, portals, rift/quantum arcs, twin threads, switcher with pending dots, power buttons, Reality Vision (4 modes), hints that jump to the right reality, phone layout. Played through the real controls in e2e (rifts, thermal, gravity, entanglement, link, phase, rewind) |
+| Client | ✅ both realities in 3D with camera glide, law plates and sky, portals, rift/quantum arcs, twin threads, switcher with pending dots, power buttons, Reality Vision (4 modes, with a legend), hints that jump to the right reality, phone layout. Played through the real controls in e2e (rifts, thermal, gravity, entanglement, link, phase, rewind) |
 | Audio | ✅ crossing whoosh per law, one cue per power, discovery chord; spatial mix follows the camera between realities. ⚠️ not heard on a device |
-| Restoration and postcards | ✅ the camera pulls back over every reality on a win (instant with Reduce motion). Postcard image (3D snapshot + title, stars, secrets) only where the page can share or download a file; hidden inside the embedded Reddit view |
+| Restoration and postcards | ✅ the camera pulls back over every reality on a win (instant with Reduce motion). Then the skippable restoration sequence. Postcard image (3D snapshot + title, stars, secrets) only where the page can share or download a file; inside the embedded Reddit view, Copy result gives a text summary instead |
 | Not built | Living worlds (optional) and a scripted multi-shot cinematic. The community editor still makes one-reality puzzles |
 
 ## Expansion (gameplay and content)
@@ -18,7 +18,7 @@ Updated 2026-12-07 UTC. "Verified" means exercised by a test or a recorded run (
 | --- | --- |
 | Capacity simulation (engine v2) | ✅ verified: integer flows, pass-through amounts, shortages, floods, scorching, drought/monsoon/heatwave, stalled cycles, conservation, prosperity (`tests/capacity.test.ts`) |
 | Campaign | ✅ 60 levels in 6 chapters, 3–18 islands, gradual mechanics, teaching tips, gating, stars. Every stored solution is replayed (`tests/content.test.ts`); played in the browser (e2e) |
-| Daily Fracture | ✅ 60 generated worlds (two months), replay-verified, with exact BFS par and solution counts where the search completes. Primary action on the home screen; streaks, archive and leaderboard unchanged |
+| Daily Fracture | ✅ 60 single-reality worlds, replay-verified, exact BFS par on all 60. Since world #8 they are kept as Classic Fracture and the daily rotation is two-reality. Primary action on the home screen; streaks, archive and leaderboard unchanged |
 | Architect | ✅ 10 blueprints: move budget, prosperity score, stars against an exhaustive optimum, per-blueprint leaderboard (server + e2e) |
 | Survival | ✅ 8 levels: timed crumbling ground, Wait move, amber/red warnings, falling islands (engine, server, e2e) |
 | My World | ✅ persistent board in Redis. Fragments unlock from campaign and daily progress, plus 6 cosmetic styles; the server validates layouts (server + e2e reload) |
@@ -43,18 +43,17 @@ Updated 2026-12-07 UTC. "Verified" means exercised by a test or a recorded run (
 ## Platform (unchanged from v1 unless noted)
 | Area | Status |
 | --- | --- |
-| Devvit app | V2 is its own app `fracture-reality-v2` (Redis prefix `f:v2`), private uploads only. Creating the app needs the owner's browser approval; until then V2 has not been uploaded. V1 stays `fracture-reality` on r/fracture_reality_dev |
+| Devvit app | V2 is its own app `fracture-reality-v2` (Redis prefix `f:v2`), v0.0.1 uploaded 2026-12-07 and installed in r/fracture_reality__dev; the owner played the signature challenge inside Reddit. Private upload only, never published. V1 stays `fracture-reality` on r/fracture_reality_dev |
 | Server routes | added `/api/profile`, `/api/level`, `/api/architect/:id`, `/api/world`, `/api/community…` beside the original daily routes; mirrored in the local harness |
 | Models | 9 procedural GLBs (Blender 4.5), validated |
 | Compliance | no paid or external assets, no runtime LLM, no automatic posting for users, no `devvit publish` |
 
 ## Known limitations
-- Some daily and late-campaign pars come from the constructed solution because the exhaustive search did not finish. Players can sometimes beat those pars, and every level is always solvable within par.
-- The daily rotation repeats after 60 days. `REUSE=1 DAYS=120 npm run content` extends it from the cache.
+- For 17 of the 60 Classic campaign levels and 1 of the 10 Architect blueprints the exhaustive search hit its limit, so par is the best known solution, not a proven optimum. Players can sometimes beat those pars, and every level is always solvable within par. All dailies (60 single-reality, 14 two-reality), all 24 Parallel Realities levels, the signature level and the Survival levels have exact BFS pars.
+- From world #8 the daily rotation cycles through 14 reality dailies, so a world returns every 14 days.
 - Audio has not been heard on a real device, and the inline-feed vs expanded web-view behaviour in the Reddit apps is unverified. Locked-screen audio on iOS is unreliable, so we suspend.
-- Real-device frame rates are not measured. Headless software rendering reports about 60 fps, which says nothing about phones.
-- Reddit-only behaviour (sign-in prompt, share sheet, comments posted as the user, scheduler) can only be checked in the playtest.
-- A player who taps a second island while one is selected swaps the two (the documented control). Undo is one tap away.
+- Real-device frame rates are not measured. Headless software rendering gives 5–60 fps depending on the scene, which says nothing about phones.
+- Inside Reddit only the signature challenge on desktop has been checked (by the owner). The phone app, share sheet, comments posted as the user and the scheduler are still unchecked.
 
 ## Flagship pass (2026-12-07)
 Done and tested:

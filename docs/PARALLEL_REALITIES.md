@@ -46,8 +46,8 @@ canonical key, so search, replay, hints and server verification are deterministi
 
 Six chapters of four levels: Two Skies (rifts), Crossing Currents (Infernal, Eclipse, Thermal Inversion, Phase
 Shift), Upside Down (Inverse, Gravity Flip), Bound Pairs (entanglement, Quantum), Borrowed Time (Temporal, Rewind),
-The Multiverse (Quantum Link and combined laws). Seven advanced levels join the daily rotation: every 4th world
-number is a two-reality world.
+The Multiverse (Quantum Link and combined laws). Fourteen advanced reality dailies join the daily rotation: world
+4 was two-reality, and from world #8 every daily world is (see "Flagship pass").
 
 Each level is generated and then validated:
 

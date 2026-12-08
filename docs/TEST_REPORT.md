@@ -10,7 +10,7 @@
 | Unit + integration | `npm test` | **219 / 219 pass** (adds the Butterfly Paradox, the 14-day reality rotation, the signature solver proof and a new player earning 3★ on `rs-1` through the server) |
 | Models | `npm run models:check` | 9 / 9 islands pass, 2393 KB |
 | Star audit | `audit-stars.ts` | 128 levels, 0 problems |
-| End-to-end | `npm run test:e2e` | **137 / 137 checks pass** (all V1 scenarios, realities, signature) |
+| End-to-end | `npm run test:e2e` | **139 / 139 checks pass** on 2026-12-08 (all V1 scenarios, realities, signature) |
 | Signature scenario | `E2E_ONLY=signature` | 15 / 15: home hero, both worlds shown, forecast warns before committing, Vision legends (Resource, Hazard), restoration sequence, 3★ from the server, discovery archive |
 | Viewport QA | `scripts/validation/viewport-qa.ts` | 360×800, 390×844, 430×932, 768×1024, 1280×800: no horizontal overflow, no off-screen buttons, no overlapping HUD panels, touch buttons ≥ 32px (the home footer links were raised to 44px and the HUD was narrowed at ≤380px after the first run), no page errors. Report: `docs/qa/viewport-qa.json` |
 
@@ -27,7 +27,7 @@
 | --- | --- | --- |
 | Types, lint | `npx tsc --build`, `npm run lint` | clean |
 | Unit + integration | `npm test` | **198 / 198 pass** (adds `realities.test.ts` 17 and `realities-content.test.ts` 86; every V1 test unchanged) |
-| Reality content | `generate-realities.ts` (parallel parts, `MERGE=1`) | 24 levels + 7 dailies, each with exact BFS par and a witness |
+| Reality content | `generate-realities.ts` (parallel parts, `MERGE=1`) | 24 levels + 14 dailies, each with exact BFS par and a witness |
 | End-to-end | `npm run build && npm run test:e2e` | **120 / 120 checks pass** (V1 scenarios plus the realities scenario) |
 
 `tests/realities-content.test.ts` re-checks every shipped reality level: two realities with at least one rift, unsolved

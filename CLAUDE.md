@@ -28,7 +28,7 @@ Windows tool PATH quirk: call node as `"C:\Program Files\nodejs\node.exe" --impo
 
 ## Parallel Realities (V2 expansion, see docs/PARALLEL_REALITIES.md)
 - Engine: `Slot.r` = reality, `PuzzleDef.realities/rifts/powers/entangled`, laws in `src/shared/engine/realities.ts`, powers are moves with charges, temporal clock = `timeOf(state, made)`.
-- Content: `node --import tsx scripts/validation/generate-realities.ts` writes `src/shared/puzzles/realities.json` (24 levels `r<c>-<n>` + dailies `rd-<n>`). Parallel: `ONLY=<chapter>` / `DAILY_ONLY=1 DAYS_LIST=..` (with `LEVEL_ONLY`, `SEED_FROM`, `PART`) write `scripts/validation/.realities-*.json`; `MERGE=1` joins them. Every 4th daily world is a reality world.
+- Content: `node --import tsx scripts/validation/generate-realities.ts` writes `src/shared/puzzles/realities.json` (24 levels `r<c>-<n>` + dailies `rd-<n>`). Parallel: `ONLY=<chapter>` / `DAILY_ONLY=1 DAYS_LIST=..` (with `LEVEL_ONLY`, `SEED_FROM`, `PART`) write `scripts/validation/.realities-*.json`; `MERGE=1` joins them. From world #8 every daily world is a reality world (14-day cycle; `REALITY_FROM` in `daily.ts`).
 - Level kind `realities` (server `modes.ts`), gating `realityUnlocked`, secrets via `recordSecrets` (hSetNX first discoverer).
 - Client: `world.setActiveReality`, `setVision`, portals and twin threads in `world.ts`; switcher, powers, Vision and postcards in `main.ts` (`renderRealm`). Keys: 1/2/0 realities, V vision, G P L T B powers.
 

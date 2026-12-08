@@ -16,6 +16,8 @@ hook `__fracture.move`, which calls the same `tryMove` as the on-screen controls
 | 08-restoration-sequence.png | The skippable restoration sequence after the result is saved |
 | 09-community-discovery-archive.png | Discovery archive: silhouettes and real first finders only |
 | 10-mobile-390x844.png | The signature challenge on an emulated 390×844 phone |
+| 11-butterfly-paradox-forecast.png | Pressing Thermal Inversion: the forecast of what cooling each world does to both |
+| 12-result-card.png | The signature result card: 3 stars at par 6 and the discoveries (local in-memory store, so this test user is the first finder) |
 | page@*.webm | Recording of the e2e signature run (`RECORD=1 E2E_ONLY=signature`) |
 
 Reddit captures (playtest on r/fracture_reality__dev, v0.0.1):
